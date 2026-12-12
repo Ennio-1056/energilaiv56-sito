@@ -7,7 +7,7 @@
   if (!main || main.querySelector('.cards') || !window.fetch) return;
   var pagina = (location.pathname.split('/').pop() || '').toLowerCase();
   if (!/^[a-z0-9][a-z0-9\-]*\.html$/.test(pagina)) return;
-  if (pagina === 'index.html' || pagina === 'contatti.html' || pagina === 'viaggi.html') return;
+  if (pagina === 'index.html' || pagina === 'contatti.html' || pagina === 'viaggi.html' || pagina === 'cerca.html') return;
 
   // ---- stile
   var css = document.createElement('style');

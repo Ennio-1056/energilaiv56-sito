@@ -6,7 +6,7 @@
   if (!synth || !main || typeof SpeechSynthesisUtterance === 'undefined') return;
   if (main.querySelector('.cards')) return;                       // pagine elenco: niente lettura
   var pagina = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-  if (pagina === 'index.html' || pagina === 'contatti.html' || pagina === 'viaggi.html' || pagina === '') return;
+  if (pagina === 'index.html' || pagina === 'contatti.html' || pagina === 'viaggi.html' || pagina === 'cerca.html' || pagina === '') return;
 
   // ---- blocchi da leggere, nell'ordine in cui compaiono
   var sel = '.hero h1, .hero p, main h2, main h3, main p, main li, main blockquote';
