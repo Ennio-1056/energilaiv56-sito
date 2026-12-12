@@ -67,6 +67,23 @@
   <p>© 2026 Energilaiv56 · Un sito personale di Ennio Ferrario</p>
 </footer>
 
+<script>
+/* Se si arriva con #trailer o #prima-parte, quel video parte da solo (senza audio: i browser bloccano l'avvio con l'audio). */
+(function () {
+  var h = document.getElementById(location.hash.slice(1));
+  if (!h || !/^(trailer|prima-parte)$/.test(h.id)) return;
+  var box = h.nextElementSibling, f = box && box.querySelector('iframe');
+  if (!f) return;
+  f.removeAttribute('loading');
+  f.setAttribute('allow', f.getAttribute('allow') + '; autoplay');
+  f.src += (f.src.indexOf('?') < 0 ? '?' : '&') + 'autoplay=1&mute=1&playsinline=1';
+  var nota = document.createElement('p');
+  nota.className = 'note';
+  nota.textContent = '🔇 Il video parte senza audio: tocca l’icona dell’altoparlante per sentirlo.';
+  box.insertAdjacentElement('afterend', nota);
+  h.scrollIntoView();
+})();
+</script>
 <script src="leggi.js" defer></script>
 <script src="reazioni.js" defer></script>
 </body>
