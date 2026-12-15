@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sempre con te</title>
+<style>
+  :root{--bg:#1b1713;--card:#272019;--txt:#f3ebe0;--dim:#b9ab98;--acc:#e0a458;--acc2:#8fb996}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:17px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+  header{padding:18px 16px 6px;text-align:center}
+  header h1{margin:0;font:600 28px Georgia,serif;letter-spacing:.5px;color:var(--acc)}
+  header p{margin:4px 0 0;color:var(--dim);font-size:14px}
+  main{width:100%;max-width:640px;padding:10px 16px 28px;display:flex;flex-direction:column;gap:14px}
+  .cam{position:relative;background:#000;border-radius:18px;overflow:hidden;aspect-ratio:4/3}
+  video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+  .stato{position:absolute;left:10px;bottom:10px;right:10px;background:#000a;border-radius:10px;padding:6px 10px;font-size:14px}
+  button{font:inherit;border:0;border-radius:12px;padding:12px 18px;background:var(--acc);color:#2a1d0b;font-weight:600;cursor:pointer}
+  button.sec{background:var(--card);color:var(--txt);border:1px solid #4a3f33}
+  button:disabled{opacity:.5}
+  .riga{display:flex;gap:8px;flex-wrap:wrap}
+  .chat{background:var(--card);border-radius:18px;padding:12px;min-height:150px;max-height:42vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+  .m{padding:9px 13px;border-radius:14px;max-width:88%}
+  .io{align-self:flex-end;background:#3a3025}
+  .lui{align-self:flex-start;background:#2f3b2f}
+  .lui small{display:block;color:var(--dim);margin-top:4px;font-size:12px}
+  form{display:flex;gap:8px}
+  input{flex:1;font:inherit;padding:12px;border-radius:12px;border:1px solid #4a3f33;background:var(--card);color:var(--txt);min-width:0}
+  .nascosto{display:none!important}
+  details{background:var(--card);border-radius:14px;padding:10px 14px}
+  summary{cursor:pointer;color:var(--dim)}
+  .persone{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .nota{color:var(--dim);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <a href="../app.html" style="color:var(--dim);font-size:14px">← Torna alle App</a>
+  <h1>Sempre con te</h1>
+  <p>Informazioni, condivisioni, idee · prototipo in sviluppo</p>
+</header>
+<main>
+  <section id="avvio">
+    <p>Appoggia il telefono o il tablet davanti a te e premi <b>Inizia</b>. Ti riconoscerò e ti saluterò.</p>
+    <div class="riga"><button id="btnInizia">Inizia</button></div>
+    <p class="nota">La fotocamera serve solo a riconoscerti. Le immagini non vengono registrate né inviate: restano su questo dispositivo. Se usi il microfono 🎤, la voce viene trascritta dal servizio del tuo browser, che può inviarla al suo produttore.</p>
+  </section>
+
+  <section id="scena" class="nascosto">
+    <div class="cam"><video id="video" autoplay playsinline muted></video><div class="stato" id="stato">Preparo la fotocamera…</div></div>
+    <div id="chiSei" class="nascosto">
+      <p>Non ti ho riconosciuto. Chi sei?</p>
+      <div class="persone" id="scelte"></div>
+    </div>
+  </section>
+
+  <section id="dialogo" class="nascosto">
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <form id="form">
+      <input id="domanda" placeholder="Chiedimi qualcosa sul mio sito…" autocomplete="off">
+      <button type="button" class="sec" id="btnMic" title="Parla">🎤</button>
+      <button type="submit">Invia</button>
+    </form>
+  </section>
+
+  <details id="gestione" class="nascosto">
+    <summary>Aggiungi o togli una persona</summary>
+    <p class="nota">Registra il volto di chi ha dato il consenso. Guarda la fotocamera e premi il pulsante.</p>
+    <div class="riga">
+      <input id="nuovoNome" placeholder="Nome (es. Gary)">
+      <input id="nuovoSaluto" placeholder="Saluto (es. Ciao Gary, come stai?)">
+    </div>
+    <div class="riga" style="margin-top:8px"><button id="btnRegistra" class="sec">Registra il volto</button></div>
+    <div class="persone" id="elenco"></div>
+  </details>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js" integrity="sha384-M5nePoB6/w/a9JhtegEibSLGiJy/+QMZZMfvcxjWVCQW/HPwrQ7i21V/Px/8AyVA" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
