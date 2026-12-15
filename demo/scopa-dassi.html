@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="it" data-demo="scopa">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MemoCards, Scopa d’assi (demo)</title>
+<style>
+  :root {
+    --verde: #177016;
+    --giallo: #ffff00;
+    --slot: #6db06c;
+    --testo: #ffffff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--verde); color: var(--testo);
+    font-family: Roboto, Arial, sans-serif; }
+  body { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  #app { max-width: 460px; margin: 0 auto; padding: 8px 8px 24px; }
+  .screen { display: none; }
+  .screen.attivo { display: block; }
+
+  h1 { margin: 6px 0 0; text-align: center; color: var(--giallo); font-size: 20px; font-weight: 400; }
+  h2 { margin: 0 0 10px; text-align: center; color: var(--giallo); font-size: 30px; font-weight: 400; }
+  .logo { display: block; margin: 4px auto 0; width: 56px; height: 56px; }
+
+  /* Home */
+  .giocatori { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; margin: 8px 0 14px; }
+  .giocatore { text-align: center; }
+  .giocatore label { display: block; font-size: 20px; margin-bottom: 4px; }
+  .giocatore select { width: 100%; max-width: 150px; font-size: 16px; padding: 6px 4px; }
+  .giocatore img { display: block; margin: 8px auto 0; width: 40px; height: 80px; object-fit: fill; }
+  .azioni { display: flex; justify-content: space-between; align-items: flex-start; padding: 0 14px; margin: 6px 0; }
+  .btn { background: none; border: 0; color: var(--testo); font: inherit; font-size: 20px; padding: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+  .btn img { width: 50px; height: 50px; display: block; background: #e8e8e8; border-radius: 10px; padding: 5px; }
+  .btn.tondo img { background: #00ffff; border-radius: 50%; padding: 6px; }
+  .btn:active img { opacity: .6; }
+  .invia { display: flex; justify-content: space-between; padding: 0 14px; margin-top: 18px; }
+
+  /* Mano */
+  .tavolo { display: grid; grid-template-columns: repeat(10, 1fr); gap: 1px; margin: 4px 0 8px; }
+  .slot { aspect-ratio: 36 / 69; background: var(--slot); border-radius: 3px; overflow: hidden; }
+  .slot img { width: 100%; height: 100%; display: block; }
+  .slot.dummy { outline: 2px solid var(--giallo); outline-offset: -2px; }
+  .griglia { display: grid; grid-template-columns: repeat(10, 1fr); gap: 1px; }
+  .griglia img { width: 100%; aspect-ratio: 36 / 69; display: block; cursor: pointer; }
+  .hdr { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; height: 26px; }
+  .hdr img { width: auto; height: 22px; aspect-ratio: auto; cursor: default; }
+  .comandi { display: flex; justify-content: space-around; margin-top: 14px; }
+  .comandi .btn { font-size: 18px; text-align: center; }
+  .comandi .btn img { width: 46px; height: 46px; }
+
+  /* Statistiche */
+  .stat { display: grid; grid-template-columns: 44px repeat(4, 1fr); align-items: center; gap: 4px 2px; margin: 8px 0 20px; }
+  .stat .gi { width: 100%; max-width: 70px; aspect-ratio: 1; display: block; margin: 0 auto; }
+  .stat .carta { width: 40px; aspect-ratio: 36 / 69; display: block; }
+  .stat .n { text-align: center; color: var(--giallo); font-size: 44px; line-height: 1.3; }
+  .stat-titolo { text-align: center; font-size: 30px; margin: 12px 0 8px; }
+
+  /* Termini */
+  .termini { font-size: 15px; line-height: 1.4; margin: 12px 0; }
+  .termini p { margin: 0 0 10px; }
+  .termini b { color: var(--giallo); }
+  .indietro { display: block; margin: 12px auto; background: #00ffff; color: #000; border: 0; border-radius: 6px;
+    font-size: 18px; padding: 10px 28px; cursor: pointer; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(0,0,0,.8);
+    color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 16px; display: none; max-width: 90%; text-align: center; }
+</style>
+<script src="scopa-dati.js"></script>
+<script src="demo.js"></script>
+</head>
+<body>
+<div id="caricamento" style="text-align:center;margin-top:40vh;font-size:20px">Caricamento…</div>
+<div id="app" style="display:none">
+
+  <!-- Home -->
+  <section id="home" class="screen attivo">
+    <img class="logo" id="logo" alt="">
+    <h1>Benvenuti nella App MemoCards</h1>
+    <h2>Scopa d'Assi</h2>
+    <div class="giocatori" id="giocatori"></div>
+    <div class="azioni">
+      <button class="btn" id="btnInfo"><img id="imgInfo" alt="">Info</button>
+      <button class="btn tondo" id="btnInizia"><img id="imgStart" alt="">Inizia</button>
+    </div>
+    <div class="invia">
+      <button class="btn" id="btnWhatsapp"><img id="imgWhatsapp" alt="">Invia</button>
+      <button class="btn" id="btnLike"><img id="imgLike" alt="">Like</button>
+    </div>
+  </section>
+
+  <!-- Mano -->
+  <section id="mano" class="screen">
+    <div class="tavolo" id="tavolo"></div>
+    <div class="griglia" id="griglia"></div>
+    <div class="comandi">
+      <button class="btn" id="btnNuovaMano"><img id="imgNuova" alt="">Nuova<br>mano</button>
+      <button class="btn" id="btnPasso"><img id="imgAvanti" alt="">Rivedi<br>mano</button>
+      <button class="btn" id="btnFine"><img id="imgEsci" alt="">Fine<br>partita</button>
+    </div>
+  </section>
+
+  <!-- Statistiche -->
+  <section id="stat" class="screen">
+    <h2 style="font-size:30px;color:#fff;margin-top:8px">Statistiche della partita</h2>
+    <div class="stat" id="statTab"></div>
+    <div class="comandi">
+      <button class="btn" id="btnSalva"><img id="imgScarica" alt=""><span id="lblSalva">Salva<br>partita</span></button>
+      <button class="btn" id="btnNuovaPartita"><img id="imgEsci2" alt="">Nuova<br>partita</button>
+    </div>
+  </section>
+
+  <!-- Termini -->
+  <section id="termini" class="screen">
+    <div class="termini" id="listaTermini"></div>
+    <button class="indietro" id="btnIndietro">Indietro</button>
+  </section>
+</div>
+<div id="toast"></div>
+
+<script>
+// Glossario dello Scopone (dal progetto App Inventor, schermata Termini)
+const TERMINI = [{"t":"TA GIRO (carta)","d":"Si definisce a giro una carta posseduta da tutti e quattro i giocatori; normalmente chi cala tale carta per primo cede le quattro carte all’avversario"},{"t":"ALETTA","d":"Si chiama così, secondo alcuni autori, Est, cioè il primo a giocare"},{"t":"ALTA (carta)","d":"Si chiama alta una carta superiore al 7. Quindi carte alte sono le figure"},{"t":"ALZATA","d":"L’alzata di una o più carte è sinonimo di presa con la propria carta"},{"t":"BALLARE","d":"E’ sinonimo di calare una carta"},{"t":"BASSA (carta)","d":"Si definisce bassa una carta inferiore al 4"},{"t":"CARTA AFFRANCABILE","d":"Carta che può diventare sicura o franca per la coppia che la intavola (Vedi)"},{"t":"CARTA D’INCONTRO","d":"Viene così chiamata la carta, p.e. un Asso di Coppe, che concretizza materialmente il valore d’incontro"},{"t":"CARTARO","d":"Sinonimo di mazziere. (Vedi)"},{"t":"CARTE (punto del gioco)","d":"E’ il punto di mazzo che si aggiudica chi cattura 21 carte o più; può essere pattato tra le due coppie"},{"t":"CO-LETTA","d":"Si chiama così il compagno di colui che gioca per primo la carta; Ovest in molti libri"},{"t":"COPPIA DI MANO","d":"Si chiama così la coppia Est – Ovest, primo e terzo nel gioco della partita, detta anche Coppia Contromazziere"},{"t":"COPPIA DI MAZZO","d":"Detta anche Coppia Mazziere: si definisce così la coppia Sud – Nord, dove Sud dà le carte ed è l’ultimo a giocare, Nord è il suo socio"},{"t":"DENARI (punto)","d":"E’ il punto di mazzo che si aggiudica la coppia che cattura almeno 6 carte di Denari; può essere pari tra le due coppie e quindi il punto non viene assegnato"},{"t":"DISPARI (valore)","d":"Si definisce dispari quel valore di cui rimangono in gioco un numero di carte pari a 1 o 3, significa che quel valore è sparigliato"},{"t":"DISPARI (carta)","d":"La carta dispari è quella che reca uno dei valori: 1, 3, 5, un 7 od un 9: questo termine non va confuso con il concetto precedente: i giocatori molto spesso usano questo aggettivo nel significato di valore sparigliato, facendo riferimento al concetto del pariglio/spariglio"},{"t":"DOPPIA/E (carta/e)","d":"Si chiamano così quelle carte (p.e. un 6) di cui se ne possiedono due eguali in valore"},{"t":"ECO","d":"Tecnica di calata delle carte doppie/triple possedute da un giocatore, mutuata dal Bridge e proposta dal Saracino in uno dei più longevi libri sulla tecnica dello Scopone. Consiste nel calare, in ordine, prima il seme di Bastoni, poi le Coppe, poi Spade ed infine Denari. Se il socio cala come primo 3 un 3 di Coppe dice, implicitamente, al Socio: guarda che non ho il 3 di Bastoni, nessuna considerazione è lecito fare sul numero dei 3 posseduti"},{"t":"FRANCA (carta)","d":"Sinonimo di carta sicura. (Vedi)"},{"t":"LETTA","d":"Si chiama così, secondo alcuni autori, il primo a giocare, Est nella nomenclatura adoperata da molti libri"},{"t":"LUNGHE (punto)","d":"E’ sinonimo del punto di mazzo delle Carte (Vedi)"},{"t":"MAZZIERE","d":"Si chiama così il giocatore che distribuisce le carte, convenzionalmente SUD in molti libri"},{"t":"MULINELLO","d":"E’ quella particolare situazione in cui una coppia cala sempre le proprie carte e l’altra prende sempre"},{"t":"NORMALE (spariglio)","d":"Si definisce Normale uno spariglio in cui non compaiono valori di carte eguali, essi sono 32, esistono sia nello Scopone Classico a 9 carte che nella versione a 10 carte"},{"t":"ORI (punto)","d":"Punto di mazzo assegnato alla coppia che ha incassato almeno 6 carte di Denari, può essere pattato."},{"t":"PARI (valore)","d":"Si definisce pari quel valore di cui rimangono in gioco un numero di carte pari (0, 2 o 4) significa che quel valore non è sparigliato"},{"t":"PARI (carta)","d":"La carta pari è quella che reca uno dei valori: 2, 4, 6, un 8 od un Re: questo termine non va confuso con il concetto precedente: i giocatori molto spesso usano questo aggettivo nel significato di valore non sparigliato, facendo riferimento al concetto del pariglio/spariglio"},{"t":"PERTICHINO","d":"Nome che viene dato al secondo in gioco, Nord, compagno del mazziere"},{"t":"PRIMIERA","d":"Si chiama così il punto di mazzo che viene dal possedere tutti i Sette. Per conteggiare i punti della Primiera si tenga presente che il 7 vale 21 punti, il 6 vale 18 punti, l’Asso 16 punti, il 2 vale 12 punti, dal 3 al 5 si contano dai 13 ai 15 punti, tutte le figure valgono 10 punti storicamente da sempre, però UIGC e FSGS (Vedasi) conteggiano 10, 9 ed 8 rispettivamente per Re, Regina (Cavallo) e Fante. La Primiera è assegnata solo se sono presenti tutti e 4 i semi, il relativo punto può essere pattato."},{"t":"QUARANTOTTO","d":"Termine con cui si indica l’insieme dei conteggi che permette, al termine della partita, di conoscere le carte in mano al compagno ed agli avversari"},{"t":"REBELLO","d":"E’ il 10 di Denari, che vale un punto di mazzo nello Scopone a 10 carte in alcune regioni d’Italia"},{"t":"RIAPPARIGLIARE","d":"Si chiama così il voler ricomporre uno spariglio, cercando di annullare il numero dei valori sparigliati"},{"t":"RICOMPOSIZIONE DELLO SPARIGLIO","d":"Si chiama così la quella operazione che riduce a zero il numero dei valori sparigliati; è sinonimo di riappariglio"},{"t":"RIDURRE LO SPARIGLIO","d":"Si chiama così quella operazione che permette di diminuire il numero dei valori sparigliati, ad esempio dopo la presa di 1+2+3=6 la presa di 1+2=3 permette di portare il numero dei valori sparigliati da quattro ad uno solo (il 6)"},{"t":"SETTANTA (punto)","d":"E’ sinonimo del punto della Primiera (Vedi)"},{"t":"SETTEBELLO","d":"E’ il Sette di Denari e vale un punto di mazzo, partecipa inoltre al punto della Primiera ed a quello dei Denari, chiamato anche Sette Oro"},{"t":"SICURA (carta)","d":"Prende tale nome la carta in tavola di un quartetto di cui una coppia ha in mano la/le rimanente/i"},{"t":"SINGOLA (carta)","d":"Si definisce così una carta, posseduta all’inizio del gioco, non accompagnata da altre del medesimo valore"},{"t":"SPARIGLIO","d":"Viene così definita la cattura di più carte con una sola carta, ad esempio un 5 che cattura un 3 ed un 2 (2+3=5), esso può essere Normale (Vedi) o Speciale (Vedi)."},{"t":"SPECIALE (spariglio)","d":"Si definisce Speciale quello spariglio in cui sono presenti due valori eguali tra loro; nella versione a 10 carte non esistono sparigli Speciali, nella versione a 9 carte con 4 carte in tavola è possibile che, inizialmente, si trovino valori eguali – sino a quattro – per la presa di Est, primo a giocare; gli sparigli speciali sono 87"},{"t":"TAGLIARE","d":"E’ la divisione del mazzo di carte che si fa dopo che il cartaro ha mescolato le stesse, prima di distribuirle ai giocatori in senso antiorario"},{"t":"TRIPLA/E (carta/e)","d":"Si chiamano così quelle carte (p.e. un 5) del cui valore (il 5 appunto) se ne possiedono tre"},{"t":"VALORE","d":"Si definisce valore il numero rappresentato sulla carta (Asso, 2, 3 ecc.) Naturalmente i valori delle carte sono 10"},{"t":"VALORE D’INCONTRO","d":"Viene così denominato quel valore, ad esempio un Asso, su cui una coppia costruisce la propria carta sicura in tavola per avere un mulinello a favore."}];
+</script>
+
+
+<script>
+'use strict';
+
+let IMG = {}, SND = {};   // caricati da Drive (cartella GiocoCarte) all'avvio
+
+// ───────────────────────── Dati e utilità ─────────────────────────
+const GIOC = [['Scelta', ''], ['Anna', 'G1'], ['Bruno', 'G2'], ['Carla', 'G3'], ['Dino', 'G4'], ['Elena', 'G5'], ['Fabio', 'G6'], ['Gina', 'G7']];
+const RUOLI = ['Mazziere', 'Letta', 'Pertichino', 'Co-Letta'];   // ordine di selezione nella Home
+const SEMI = ['C', 'Q', 'F', 'P'];                                // righe della griglia: Coppe, Quadri, Fiori, Picche
+const VALORI = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'];
+
+// Combinazioni di presa oltre alla carta uguale (l'asso prende tutto il tavolo).
+const COMBO = {
+  5: [[2, 3]],
+  6: [[2, 4]],
+  7: [[2, 5], [3, 4]],
+  8: [[3, 5], [2, 6]],
+  9: [[2, 7], [3, 6], [4, 5], [2, 3, 4]],
+  10: [[3, 7], [4, 6], [2, 8]]
+};
+
+const $ = id => document.getElementById(id);
+const dorso = k => IMG[k ? 'RetroCarta' + k : 'RetroCarta'];
+const icona = k => k ? IMG['ico' + k] : IMG['RetroCarta'];
+const nomeGiocatore = k => (GIOC.find(g => g[1] === k) || ['—'])[0];
+
+// localStorage con ripiego in memoria (può non essere disponibile nell'iframe)
+const mem = {};
+const store = {
+  get(k, def) {
+    try { const v = localStorage.getItem(k); if (v !== null) return JSON.parse(v); } catch (e) {}
+    return k in mem ? mem[k] : def;
+  },
+  set(k, v) {
+    mem[k] = v;
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+  }
+};
+
+const audio = {};
+function suona(nome) {
+  try {
+    if (!audio[nome]) audio[nome] = new Audio(SND[nome]);
+    audio[nome].currentTime = 0;
+    const p = audio[nome].play();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2500);
+}
+
+function vai(schermata) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('attivo', s.id === schermata));
+  window.scrollTo(0, 0);
+}
+
+// ───────────────────────── Stato della partita ─────────────────────────
+// partita.base  : i 4 giocatori nell'ordine di gioco della prima mano (Letta, Pertichino, Co-Letta, Mazziere)
+// partita.mani  : mani concluse, ognuna { ordine: [...4 giocatori], carte: [...40 codici in ordine di gioco] }
+// partita.id    : identificativo della partita nel foglio MemoCards_DB
+let partita = store.get('mc_partita', { id: '', base: ['', '', '', ''], mani: [] });
+
+const G = {
+  ordine: [],     // giocatori nell'ordine di gioco della mano corrente
+  giocate: [],    // codici carta giocati, in ordine
+  tavolo: [],     // carte sul tavolo
+  fase: 'gioco',  // 'gioco' → 'fatto' (40 carte) → 'passo' (revisione)
+  passo: 0,
+  timer: null
+};
+
+function salvaPartita() { store.set('mc_partita', partita); }
+
+// ───────────────────────── Regole di presa ─────────────────────────
+// Modifica il tavolo: presa con carta uguale, asso che prende tutto, somme; altrimenti la carta resta sul tavolo.
+function presa(tavolo, carta) {
+  const v = carta.slice(0, 2);
+  const trova = val => tavolo.findIndex(c => c.slice(0, 2) === val);
+
+  let i = trova(v);
+  if (i >= 0) { tavolo.splice(i, 1); return; }
+
+  if (v === '01') { tavolo.length = 0; return; }
+
+  const n = parseInt(v, 10);
+  for (const combo of (COMBO[n] || [])) {
+    const val = combo.map(x => String(x).padStart(2, '0'));
+    if (val.every(x => trova(x) >= 0)) {
+      val.forEach(x => tavolo.splice(trova(x), 1));
+      return;
+    }
+  }
+  tavolo.push(carta);
+}
+
+// ───────────────────────── Home ─────────────────────────
+const selezione = store.get('mc_selezione', [1, 2, 3, 4]);
+
+function costruisciHome() {
+  const box = $('giocatori');
+  box.innerHTML = '';
+  RUOLI.forEach((ruolo, r) => {
+    const div = document.createElement('div');
+    div.className = 'giocatore';
+    const opz = GIOC.map((g, i) => '<option value="' + i + '">' + g[0] + '</option>').join('');
+    div.innerHTML = '<label for="sel' + r + '">' + ruolo + '</label>' +
+      '<select id="sel' + r + '">' + opz + '</select><img id="dorso' + r + '" alt="">';
+    box.appendChild(div);
+    const sel = div.querySelector('select');
+    sel.value = selezione[r];
+    sel.addEventListener('change', () => { selezione[r] = +sel.value; aggiornaDorso(r); });
+    aggiornaDorso(r);
+  });
+}
+
+function aggiornaDorso(r) {
+  const idx = selezione[r];
+  $('dorso' + r).src = idx === 0 ? IMG['RetroCarta00' + (r + 1)] : dorso(GIOC[idx][1]);
+}
+
+function idPartita() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+}
+
+function inizia() {
+  store.set('mc_selezione', selezione);
+  const k = r => GIOC[selezione[r]][1];
+  // Ordine di gioco: Letta, Pertichino, Co-Letta, Mazziere
+  partita = { id: idPartita(), base: [k(1), k(2), k(3), k(0)], mani: [] };
+  salvaPartita();
+  nuovaPartita();
+  vai('mano');
+}
+
+// ───────────────────────── Mano ─────────────────────────
+function nuovaPartita() {
+  G.ordine = partita.base.slice();
+  resetMano();
+}
+
+function resetMano() {
+  clearTimeout(G.timer);
+  G.giocate = [];
+  G.tavolo = [];
+  G.fase = 'gioco';
+  G.passo = 0;
+  disegnaGriglia();
+  disegnaTavolo(null);
+}
+
+function disegnaGriglia() {
+  const g = $('griglia');
+  g.innerHTML = '';
+  SEMI.forEach((s, r) => {
+    const h = document.createElement('div');
+    h.className = 'hdr';
+    h.innerHTML = '<img id="hdr' + r + '" alt="">';
+    g.appendChild(h);
+    VALORI.forEach((v, c) => {
+      const img = document.createElement('img');
+      img.dataset.code = v + s;
+      img.dataset.r = r;
+      img.dataset.c = c;
+      img.alt = '';
+      g.appendChild(img);
+    });
+  });
+  aggiornaGriglia();
+}
+
+// Ridisegna tutte le carte in base alla fase corrente
+function aggiornaGriglia() {
+  const celle = $('griglia').querySelectorAll('img[data-code]');
+  celle.forEach(img => {
+    const r = +img.dataset.r, c = +img.dataset.c;
+    if (G.fase === 'gioco') {
+      const i = G.giocate.indexOf(img.dataset.code);
+      img.src = i < 0 ? IMG[img.dataset.code] : dorso(G.ordine[i % 4]);
+    } else {
+      // righe = giocatori, colonne = giri di gioco
+      const i = c * 4 + r;
+      img.src = (G.fase === 'passo' && i < G.passo) ? dorso(G.ordine[r]) : IMG[G.giocate[i]];
+    }
+  });
+  for (let r = 0; r < 4; r++) {
+    $('hdr' + r).src = G.fase === 'gioco' ? IMG['RetroCarta'] : icona(G.ordine[r]);
+  }
+}
+
+// ultima = carta appena giocata (mostrata per mezzo secondo nello slot giallo)
+function disegnaTavolo(ultima) {
+  const t = $('tavolo');
+  t.innerHTML = '';
+  const dummy = document.createElement('div');
+  dummy.className = 'slot dummy';
+  if (ultima) dummy.innerHTML = '<img src="' + IMG[ultima] + '" alt="">';
+  t.appendChild(dummy);
+  const n = Math.max(9, G.tavolo.length);
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('div');
+    s.className = 'slot';
+    if (i < G.tavolo.length) s.innerHTML = '<img src="' + IMG[G.tavolo[i]] + '" alt="">';
+    t.appendChild(s);
+  }
+}
+
+// Mostra la carta giocata, poi dopo 500 ms aggiorna il tavolo (come il Clock dell'app originale)
+function aggiornaTavoloRitardato(ultima) {
+  disegnaTavoloSoloDummy(ultima);
+  clearTimeout(G.timer);
+  G.timer = setTimeout(() => disegnaTavolo(null), 500);
+}
+
+function disegnaTavoloSoloDummy(ultima) {
+  const dummy = $('tavolo').firstChild;
+  dummy.innerHTML = '<img src="' + IMG[ultima] + '" alt="">';
+}
+
+function gioca(code) {
+  G.giocate.push(code);
+  presa(G.tavolo, code);
+  if (G.giocate.length === 40) { G.fase = 'fatto'; G.tavolo.length = 0; }
+  aggiornaGriglia();
+  aggiornaTavoloRitardato(code);
+}
+
+function clickGriglia(e) {
+  const img = e.target.closest('img[data-code]');
+  if (!img) return;
+  if (G.fase !== 'gioco' || G.giocate.includes(img.dataset.code)) { suona('errore2'); return; }
+  gioca(img.dataset.code);
+}
+
+function salvaMano() {
+  const mano = { ordine: G.ordine.slice(), carte: G.giocate.slice() };
+  partita.mani.push(mano);
+  salvaPartita();
+  // copia nel foglio MemoCards_DB su Drive
+  google.script.run
+    .withFailureHandler(() => toast('Mano non salvata nel foglio'))
+    .salvaMano(partita.id, partita.mani.length, mano.ordine, mano.carte);
+}
+
+function nuovaMano() {
+  if (G.giocate.length !== 40) { suona('errore'); return; }
+  salvaMano();
+  G.ordine = G.ordine.slice(1).concat(G.ordine[0]);   // il primo a giocare passa al giocatore successivo
+  resetMano();
+  suona('nuovaMano');
+}
+
+function passoPasso() {
+  if (G.fase === 'gioco' || G.passo >= 40) { suona('errore'); return; }
+  G.fase = 'passo';
+  const code = G.giocate[G.passo];
+  G.passo++;
+  presa(G.tavolo, code);
+  aggiornaGriglia();
+  aggiornaTavoloRitardato(code);
+}
+
+function finePartita() {
+  if (G.fase !== 'gioco') salvaMano();   // una mano incompleta viene scartata
+  G.fase = 'gioco';
+  mostraStatistiche();
+  vai('stat');
+}
+
+// ───────────────────────── Statistiche ─────────────────────────
+function calcolaStatistiche() {
+  const r = { asso: [0, 0, 0, 0], assi: [0, 0, 0, 0], sette: [0, 0, 0, 0] };
+  partita.mani.forEach((mano, h) => {
+    mano.carte.forEach((c, i) => {
+      const posto = (i % 4 + h) % 4;   // l'ordine di gioco ruota di uno a ogni mano
+      if (c === '01Q') r.asso[posto]++;
+      else if (c === '01P' || c === '01F' || c === '01C') r.assi[posto]++;
+      else if (c === '07Q') r.sette[posto]++;
+    });
+  });
+  return r;
+}
+
+function mostraStatistiche() {
+  const s = calcolaStatistiche();
+  const t = $('statTab');
+  let html = '<span></span>';
+  for (let i = 0; i < 4; i++) html += '<img class="gi" src="' + icona(partita.base[i]) + '" alt="">';
+  [['01Q', s.asso], ['01P', s.assi], ['07Q', s.sette]].forEach(([carta, vals]) => {
+    html += '<img class="carta" src="' + IMG[carta] + '" alt="">';
+    vals.forEach(n => { html += '<div class="n">' + n + '</div>'; });
+  });
+  t.innerHTML = html;
+  $('lblSalva').innerHTML = 'Salva<br>partita';
+}
+
+function csvPartita() {
+  const righe = [];
+  partita.mani.forEach(m => {
+    righe.push(m.ordine.map(nomeGiocatore).join(','));
+    for (let i = 0; i < 40; i += 4) righe.push(m.carte.slice(i, i + 4).join(','));
+    righe.push('');
+  });
+  return righe.join('\r\n');
+}
+
+function salvaCsv() {
+  if (!partita.mani.length) { toast('Nessuna mano da salvare'); return; }
+  const nome = 'Partita' + partita.id.slice(0, 12) + '.csv';
+  $('lblSalva').textContent = 'Salvo…';
+  google.script.run
+    .withSuccessHandler(() => {
+      partita.mani = [];     // la partita salvata viene azzerata, come ClearTag nell'originale
+      salvaPartita();
+      $('lblSalva').textContent = 'Fatto';
+      toast('Demo: la partita non viene salvata');
+    })
+    .withFailureHandler(() => {
+      $('lblSalva').innerHTML = 'Salva<br>partita';
+      toast('Salvataggio non riuscito');
+    })
+    .salvaCsv(nome, csvPartita());
+}
+
+// ───────────────────────── Termini ─────────────────────────
+function costruisciTermini() {
+  $('listaTermini').innerHTML = TERMINI.map(x => '<p><b>' + x.t + '.</b> ' + x.d + '</p>').join('');
+}
+
+// ───────────────────────── Avvio ─────────────────────────
+function init() {
+  $('logo').src = IMG.logo;
+  $('imgInfo').src = IMG.info;
+  $('imgStart').src = IMG.start;
+  $('imgWhatsapp').src = IMG.whatsapp;
+  $('imgLike').src = IMG.like;
+  $('imgNuova').src = IMG.nuova;
+  $('imgAvanti').src = IMG.avanti;
+  $('imgEsci').src = IMG.esci;
+  $('imgEsci2').src = IMG.esci;
+  $('imgScarica').src = IMG.scarica;
+
+  costruisciHome();
+  costruisciTermini();
+
+  $('btnInfo').addEventListener('click', () => vai('termini'));
+  $('btnIndietro').addEventListener('click', () => vai('home'));
+  $('btnInizia').addEventListener('click', inizia);
+  $('btnWhatsapp').addEventListener('click', () => {
+    window.open('https://wa.me/?text=' + encodeURIComponent("In bocca al lupo per la partita a scopa d'assi"), '_blank');
+  });
+  $('btnLike').addEventListener('click', () => suona('applauso'));
+
+  $('griglia').addEventListener('click', clickGriglia);
+  $('btnNuovaMano').addEventListener('click', nuovaMano);
+  $('btnPasso').addEventListener('click', passoPasso);
+  $('btnFine').addEventListener('click', finePartita);
+
+  $('btnSalva').addEventListener('click', salvaCsv);
+  $('btnNuovaPartita').addEventListener('click', () => vai('home'));
+}
+
+// Immagini e suoni stanno su Drive (GiocoCarte): li scarico prima di mostrare l'app
+google.script.run
+  .withSuccessHandler(a => {
+    IMG = a.IMG;
+    SND = a.SND;
+    init();
+    $('caricamento').style.display = 'none';
+    $('app').style.display = 'block';
+  })
+  .withFailureHandler(e => {
+    $('caricamento').textContent = 'Errore nel caricamento da Drive: ' + (e && e.message ? e.message : e) +
+      ' — esegui installa() dall\'editor Apps Script.';
+  })
+  .getAssets();
+</script>
+</body>
+</html>

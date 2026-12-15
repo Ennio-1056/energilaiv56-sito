@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Area riservata &middot; Energilaiv56</title>
+<link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+
+<header>
+  <div class="bar">
+    <a class="brand" href="index.html"><img src="LogoNew.jpg" alt="Energilaiv56"></a>
+    <nav aria-label="Menu principale">
+      <a href="index.html">Home</a>
+      <a href="brianza.html">Brianza</a>
+      <a href="presentazioni.html">Presentazioni</a>
+      <a href="spunti.html">Spunti</a>
+      <a href="viaggi.html">Viaggi in pillole</a>
+      <a href="letture.html">Letture</a>
+      <a href="musica.html">Musica</a>
+      <a href="app.html" aria-current="page">App</a>
+      <a href="link.html">Link</a>
+      <a href="contatti.html">Contatti</a>
+      <a href="cerca.html" class="lente" aria-label="Cerca nel sito" title="Cerca nel sito"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><line x1="15.5" y1="15.5" x2="21" y2="21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section>
+    <p class="note"><a href="app.html">← Torna alle App</a></p>
+    <h2 id="ris-titolo">Area riservata</h2>
+    <p id="ris-testo">Questa applicazione è riservata: per aprirla serve la password.</p>
+    <form id="ris-form">
+      <p><label for="ris-psw">Password</label><br>
+      <input type="password" id="ris-psw" required autocomplete="current-password" style="font:inherit;padding:.6rem .8rem;border:1px solid var(--line);border-radius:10px;width:min(100%,20rem);box-sizing:border-box"></p>
+      <p><button type="submit" class="btn" style="border:0;cursor:pointer;font-size:1rem">Entra</button></p>
+    </form>
+    <p id="ris-esito" role="status"></p>
+    <p class="note">Non hai la password? <a href="contatti.html">Scrivimi</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <p>© 2026 Energilaiv56 · Un sito personale di Ennio Ferrario</p>
+  <p>Sito sviluppato <a href="app.html">senza scrivere una singola riga di codice</a></p>
+</footer>
+<script src="area-riservata.js"></script>
+</body>
+</html>

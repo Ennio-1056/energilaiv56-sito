@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="it" data-demo="dolorimetro">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; padding: 16px; text-align: center; background: #fff; }
+  h1 { color: #f00; font-size: 25px; margin: 8px 0 16px; }
+  input[type=text], input[type=date], input[type=time] {
+    font-size: 20px; padding: 6px; text-align: center; box-sizing: border-box;
+  }
+  #nome { width: 100%; max-width: 300px; }
+  .riga { display: flex; justify-content: center; gap: 8px; margin: 16px 0; }
+  .riga div { width: 150px; }
+  .riga label { display: block; font-size: 20px; margin-bottom: 4px; }
+  .riga input { width: 100%; }
+  .etichetta { font-size: 20px; margin: 16px 0 8px; }
+  #pallini { display: flex; justify-content: center; gap: 4px; max-width: 320px; margin: 0 auto; }
+  .pallino {
+    flex: 1; aspect-ratio: 1; max-width: 28px; border-radius: 50%;
+    border: 2px solid #888; background: #fff; cursor: pointer; padding: 0;
+  }
+  .pallino.attivo { background: #d00; border-color: #d00; }
+  #scala { display: block; width: 100%; max-width: 300px; height: 14px; margin: 8px auto 0;
+           background: linear-gradient(to right, #2e9e3a, #f2d600, #d00); border-radius: 7px; }
+  .azioni { display: flex; justify-content: center; gap: 48px; margin-top: 8px; }
+  .azione { text-align: center; font-size: 20px; }
+  .azione button {
+    display: block; width: 70px; height: 70px; margin: 4px auto 0; border-radius: 50%;
+    border: none; color: #fff; font-size: 30px; cursor: pointer;
+  }
+  #btnSalva { background: #1565c0; }
+  #btnWa { background: #25d366; }
+  #esito { height: 24px; font-size: 18px; color: #1565c0; margin-top: 6px; }
+  #conta { font-size: 14px; color: #666; }
+</style>
+<title>Dolorimetro (demo)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="demo.js"></script>
+</head>
+<body>
+  <h1>Rilevazione intensità dolore</h1>
+  <input type="text" id="nome" placeholder="Inserire nome" value="Mario">
+
+  <div class="riga">
+    <div><label for="data">Data</label><input type="date" id="data"></div>
+    <div><label for="ora">Ora</label><input type="time" id="ora"></div>
+  </div>
+
+  <div class="etichetta">Intensità dolore</div>
+  <div id="pallini"></div>
+  <div id="scala"></div>
+
+  <div class="azioni">
+    <div class="azione">Salva<button id="btnSalva" title="Salva">&#8681;</button><div id="esito"></div></div>
+    <div class="azione">Invia<button id="btnWa" title="WhatsApp">&#9993;</button><div id="conta"></div></div>
+  </div>
+
+<script>
+  let livello = null;
+  let inAggiornamento = true;      // l'ora segue l'orologio finché non la si imposta a mano
+  let nonInviati = [];             // righe salvate e non ancora inviate
+
+  const $ = id => document.getElementById(id);
+  const due = n => String(n).padStart(2, '0');
+
+  function oraCorrente() {
+    const d = new Date();
+    return due(d.getHours()) + ':' + due(d.getMinutes());
+  }
+  function dataCorrente() {
+    const d = new Date();
+    return d.getFullYear() + '-' + due(d.getMonth() + 1) + '-' + due(d.getDate());
+  }
+
+  // suoni
+  let ctx;
+  function suono(freq, durata) {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = freq; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.2, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durata);
+      o.start(); o.stop(ctx.currentTime + durata);
+    } catch (e) {}
+  }
+  const ding = () => suono(1200, 0.4);
+  const errore = () => suono(200, 0.5);
+
+  function creaPallini() {
+    for (let i = 0; i <= 10; i++) {
+      const b = document.createElement('button');
+      b.className = 'pallino';
+      b.title = i;
+      b.onclick = () => scegli(i);
+      $('pallini').appendChild(b);
+    }
+  }
+  function scegli(n) {
+    livello = n;
+    $('esito').textContent = '';
+    [...$('pallini').children].forEach((b, i) => b.classList.toggle('attivo', i === n));
+  }
+  function pulisci() {
+    livello = null;
+    [...$('pallini').children].forEach(b => b.classList.remove('attivo'));
+    $('data').value = dataCorrente();
+    inAggiornamento = true;
+    $('ora').value = oraCorrente();
+  }
+
+  function formatta(r) {
+    return r.data + ';' + r.ora + ';' + r.livello;
+  }
+  function aggiornaConta() {
+    $('conta').textContent = nonInviati.length ? nonInviati.length + ' da inviare' : '';
+  }
+
+  $('ora').addEventListener('change', () => { inAggiornamento = false; $('esito').textContent = ''; });
+  $('data').addEventListener('change', () => { $('esito').textContent = ''; });
+
+  $('btnSalva').onclick = () => {
+    if (livello === null) { errore(); $('esito').textContent = 'Scegli l\'intensità'; return; }
+    const [y, m, d] = $('data').value.split('-').map(Number);
+    const [h, mi] = $('ora').value.split(':').map(Number);
+    const rec = {
+      nome: $('nome').value.trim(),
+      data: d + '/' + m + '/' + y,
+      ora: h + ':' + mi,
+      livello: livello
+    };
+    $('btnSalva').disabled = true;
+    google.script.run
+      .withSuccessHandler(riga => {
+        nonInviati.push({ riga: riga, nome: rec.nome, data: rec.data, ora: rec.ora, livello: rec.livello });
+        ding();
+        pulisci();
+        $('esito').textContent = 'Salvato';
+        aggiornaConta();
+        $('btnSalva').disabled = false;
+      })
+      .withFailureHandler(e => {
+        errore();
+        $('esito').textContent = 'Errore: ' + e.message;
+        $('btnSalva').disabled = false;
+      })
+      .salva(rec);
+  };
+
+  $('btnWa').onclick = () => {
+    if (!nonInviati.length) { errore(); $('conta').textContent = 'Niente da inviare'; return; }
+    const testo = 'Allego Dolorimetro di ' + $('nome').value.trim() + '\n' +
+                  nonInviati.map(formatta).join('\n');
+    const righe = nonInviati.map(r => r.riga);
+    window.open('https://wa.me/?text=' + encodeURIComponent(testo), '_blank');
+    ding();
+    google.script.run.withSuccessHandler(() => {
+      nonInviati = [];
+      aggiornaConta();
+    }).segnaInviati(righe);
+  };
+
+  creaPallini();
+  pulisci();
+  setInterval(() => { if (inAggiornamento) $('ora').value = oraCorrente(); }, 500);
+  google.script.run.withSuccessHandler(r => { nonInviati = r; aggiornaConta(); }).getNonInviati();
+</script>
+</body>
+</html>

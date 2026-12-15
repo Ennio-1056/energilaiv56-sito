@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="it" data-demo="irrigazione">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; padding: 12px; text-align: center; background: #fff; }
+  h1 { font-size: 20px; margin: 4px 0 12px; color: #0b6e72; }
+  table { border-collapse: collapse; margin: 0 auto; }
+  th { font-size: 12px; font-weight: bold; padding: 2px 3px; }
+  td { padding: 2px 3px; }
+  td.g { text-align: left; font-size: 14px; white-space: nowrap; }
+  tr.sempre td.g { font-weight: bold; }
+  input[type=time] { font-size: 13px; width: 78px; padding: 3px 2px; }
+  input[type=number] { font-size: 14px; width: 40px; padding: 4px 2px; text-align: center; }
+  input[type=checkbox] { width: 22px; height: 22px; }
+  #esito { min-height: 40px; margin: 12px 0 4px; font-size: 16px; color: #20ab07; }
+  .azioni { display: flex; justify-content: center; gap: 10px; }
+  .azione { font-size: 13px; width: 70px; }
+  .azione button {
+    display: block; width: 54px; height: 54px; margin: 0 auto 2px; border-radius: 50%;
+    border: none; color: #fff; font-size: 24px; cursor: pointer;
+  }
+  .azione button:disabled { opacity: .5; }
+  #btAnnulla { background: #777; } #btApplica { background: #1565c0; }
+  #btManuale { background: #2e9e3a; } #btStop { background: #d00; }
+</style>
+<title>Irrigazione (demo)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="demo.js"></script>
+</head>
+<body>
+  <h1>Programmazione irrigazione</h1>
+  <table>
+    <thead>
+      <tr><th></th><th>Inizio</th><th>L1</th><th>L2</th><th>L3</th><th>L4</th><th>On</th></tr>
+    </thead>
+    <tbody id="righe"></tbody>
+  </table>
+  <div style="font-size:12px;color:#666;margin-top:6px">Durata di ogni linea in minuti (0 = salta la linea)</div>
+
+  <div id="esito"></div>
+
+  <div class="azioni">
+    <div class="azione"><button id="btAnnulla" title="Annulla">&#10005;</button>Annulla</div>
+    <div class="azione"><button id="btApplica" title="Applica">&#8681;</button>Applica</div>
+    <div class="azione"><button id="btManuale" title="Manuale">&#128167;</button>Manuale</div>
+    <div class="azione"><button id="btStop" title="Stop">&#9632;</button>Stop</div>
+  </div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let giorni = [];
+
+  function costruisci(g, prog) {
+    giorni = g;
+    const tb = $('righe');
+    tb.textContent = '';
+    g.forEach((nome, i) => {
+      const r = prog.righe[i];
+      const tr = document.createElement('tr');
+      if (i === g.length - 1) tr.className = 'sempre';
+      let html = '<td class="g">' + nome + '</td>' +
+        '<td><input type="time" value="' + r.ora.padStart(5, '0') + '"></td>';
+      r.durate.forEach(d => { html += '<td><input type="number" min="0" max="240" value="' + d + '"></td>'; });
+      html += '<td><input type="checkbox"' + (r.attivo ? ' checked' : '') + '></td>';
+      tr.innerHTML = html;
+      tb.appendChild(tr);
+    });
+  }
+
+  function leggi() {
+    return [...$('righe').children].map(tr => {
+      const inp = tr.querySelectorAll('input');
+      return {
+        ora: inp[0].value || '00:00',
+        durate: [1, 2, 3, 4].map(k => parseInt(inp[k].value, 10) || 0),
+        attivo: inp[5].checked
+      };
+    });
+  }
+
+  function esito(t) { $('esito').textContent = t || ''; }
+
+  function chiama(fn, btn, ...args) {
+    btn.disabled = true;
+    google.script.run
+      .withSuccessHandler(t => { btn.disabled = false; esito(t); })
+      .withFailureHandler(e => { btn.disabled = false; esito('Errore: ' + e.message); })
+      [fn](...args);
+  }
+
+  $('btApplica').onclick = () => chiama('applica', $('btApplica'), leggi());
+  $('btAnnulla').onclick = () => {
+    if (!confirm('Annullare la programmazione memorizzata?')) return;
+    google.script.run.withSuccessHandler(t => { esito(t); carica(); }).annulla();
+  };
+  $('btManuale').onclick = () => chiama('manuale', $('btManuale'), leggi());
+  $('btStop').onclick = () => chiama('stop', $('btStop'));
+
+  function carica() {
+    google.script.run.withSuccessHandler(s => {
+      costruisci(s.giorni, s.programma);
+      esito(s.inCorso ? s.messaggio : (s.memorizzato ? 'Programma in memoria' + (s.programma.salvato ? ' (' + s.programma.salvato + ')' : '') : 'Nessun programma memorizzato'));
+    }).stato();
+  }
+
+  // aggiorna lo stato dell'irrigazione in corso
+  setInterval(() => {
+    google.script.run.withSuccessHandler(s => { if (s.inCorso || s.messaggio) esito(s.messaggio); }).stato();
+  }, 20000);
+
+  carica();
+</script>
+</body>
+</html>
