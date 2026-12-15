@@ -73,6 +73,19 @@
     <div class="riga" style="margin-top:8px"><button id="btnRegistra" class="sec">Registra il volto</button></div>
     <div class="persone" id="elenco"></div>
   </details>
+  <!-- Visibile solo nell'anteprima sul PC (anteprima.py): salva nella cartella Voce -->
+  <details id="saluti" class="nascosto">
+    <summary>Registra il saluto</summary>
+    <p class="nota">Scrivi il nome come lo userai per registrare il volto, poi premi e parla. Viene salvato nella cartella Voce.</p>
+    <div class="riga"><input id="nomeSaluto" placeholder="Nome (es. Gary)" autocomplete="off" aria-label="Nome per il saluto"></div>
+    <div class="riga" style="margin-top:8px">
+      <button type="button" id="btnSaluto" class="sec">Registra il saluto</button>
+      <button type="button" id="btnSalvaSaluto" class="nascosto">Salva</button>
+    </div>
+    <audio id="provaSaluto" controls class="nascosto" style="width:100%;margin-top:8px"></audio>
+    <p class="nota" id="esitoSaluto" aria-live="polite"></p>
+    <p class="nota" id="elencoSaluti"></p>
+  </details>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js" integrity="sha384-M5nePoB6/w/a9JhtegEibSLGiJy/+QMZZMfvcxjWVCQW/HPwrQ7i21V/Px/8AyVA" crossorigin="anonymous"></script>

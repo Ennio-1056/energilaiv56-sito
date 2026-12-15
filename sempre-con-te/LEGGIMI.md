@@ -13,6 +13,7 @@ La fotocamera funziona solo da un indirizzo https o da localhost, quindi non dal
 
 ## La tua voce
 - **Subito, senza servizi a pagamento:** registra tu i saluti. Metti nella cartella `voce/` un file `saluto-gary.mp3` (nome in minuscolo, senza spazi né accenti). Se il file c'è, viene suonato al posto della voce sintetica.
+- **Dal PC, senza spostare file:** nell'anteprima locale c'è il pannello "Registra il saluto", che salva e converte da solo. Sul sito pubblicato il pannello non compare.
 - **Per le risposte più frequenti:** in `conoscenza-base.json` aggiungi `"audio": "brianza.mp3"` a una voce e metti il file in `voce/`.
 - **Voce clonata (fase 2):** serve un piccolo servizio tuo che chiami un sintetizzatore con la tua voce clonata e restituisca l'audio. Il suo indirizzo va in `vocePersonaleUrl` in `config.js`. La chiave del servizio non va mai scritta nel file della pagina.
 

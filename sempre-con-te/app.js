@@ -286,6 +286,70 @@
     r.start();
   }
 
+  // ---------- Registrazione dei saluti (solo nell'anteprima sul PC, con anteprima.py) ----------
+  var registratore = null, registrazione = null;
+  function esito(t) { $("esitoSaluto").textContent = t; }
+  async function elencoSaluti() {
+    var r = await fetch("/api/saluti");
+    if (!r.ok) return false;
+    var s = (await r.json()).saluti;
+    $("elencoSaluti").textContent = s.length ? "Saluti già registrati: " + s.join(", ") + "." : "";
+    return true;
+  }
+  async function registraSaluto() {
+    if (registratore) { registratore.stop(); return; }
+    if (!slug($("nomeSaluto").value)) { esito("Scrivi prima il nome."); return; }
+    ferma(); $("provaSaluto").pause();
+    var flusso;
+    $("btnSaluto").disabled = true;
+    try { flusso = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { esito("Microfono non disponibile: controlla che sia collegato e che il browser abbia il permesso."); return; }
+    finally { $("btnSaluto").disabled = false; }
+    var pezzi = [], r = registratore = new MediaRecorder(flusso);
+    var limite = setTimeout(function () { if (r.state !== "inactive") r.stop(); }, 30000);
+    r.ondataavailable = function (e) { if (e.data.size) pezzi.push(e.data); };
+    r.onstop = function () {
+      clearTimeout(limite);
+      flusso.getTracks().forEach(function (t) { t.stop(); });
+      registratore = null;
+      registrazione = new Blob(pezzi, { type: r.mimeType });
+      var a = $("provaSaluto");
+      if (a.src) URL.revokeObjectURL(a.src);
+      a.src = URL.createObjectURL(registrazione);
+      a.classList.remove("nascosto"); $("btnSalvaSaluto").classList.remove("nascosto");
+      $("btnSaluto").textContent = "Rifai";
+      esito("Riascolta: se va bene premi Salva.");
+    };
+    $("provaSaluto").classList.add("nascosto"); $("btnSalvaSaluto").classList.add("nascosto");
+    r.start();
+    $("btnSaluto").textContent = "■ Ferma";
+    esito("Sto registrando, parla pure (al massimo 30 secondi)…");
+  }
+  async function salvaSaluto() {
+    var nome = slug($("nomeSaluto").value);
+    if (!nome) { esito("Scrivi prima il nome."); return; }
+    $("btnSalvaSaluto").disabled = $("btnSaluto").disabled = true;
+    esito("Salvo…");
+    try {
+      var r = await fetch("/api/saluti?nome=" + nome, { method: "POST", body: registrazione });
+      var j = await r.json();
+      if (!r.ok) throw new Error(j.errore);
+      $("provaSaluto").pause();
+      $("provaSaluto").classList.add("nascosto"); $("btnSalvaSaluto").classList.add("nascosto");
+      $("btnSaluto").textContent = "Registra il saluto"; $("nomeSaluto").value = "";
+      esito("Salvato nella cartella Voce: " + j.file);
+      elencoSaluti().catch(function () {});
+    } catch (e) {
+      esito(e instanceof TypeError ? "L'anteprima non risponde: riapri \"Anteprima sito\" e premi di nuovo Salva." : e.message);
+    }
+    $("btnSalvaSaluto").disabled = $("btnSaluto").disabled = false;
+  }
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && window.MediaRecorder && navigator.mediaDevices) {
+    elencoSaluti().then(function (ok) { if (ok) $("saluti").classList.remove("nascosto"); }).catch(function () {});
+    $("btnSaluto").onclick = registraSaluto;
+    $("btnSalvaSaluto").onclick = salvaSaluto;
+  }
+
   // ---------- Avvio ----------
   $("btnInizia").onclick = async function () {
     $("avvio").classList.add("nascosto");
