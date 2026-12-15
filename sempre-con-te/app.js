@@ -273,6 +273,67 @@
     stato.textContent = "Registrato: " + nome + ".";
   }
 
+  // ---------- Volti presi dalle foto (lette sul dispositivo, mai salvate né inviate) ----------
+  var MASSIMO_VOLTI = 20, STESSA_PERSONA = 0.6;
+  function leggiFoto(file) {
+    return new Promise(function (ok, no) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); ok(c);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); no(new Error("formato non leggibile")); };
+      img.src = url;
+    });
+  }
+  async function usaFoto(files) {
+    var nome = $("nuovoNome").value.trim(), saluto = $("nuovoSaluto").value.trim();
+    var opz = new faceapi.TinyFaceDetectorOptions({ inputSize: 608, scoreThreshold: 0.5 });
+    var buoni = [], scarti = [];
+    for (var i = 0; i < files.length; i++) {
+      $("esitoFoto").textContent = "Leggo la foto " + (i + 1) + " di " + files.length + "…";
+      try {
+        var r = await faceapi.detectAllFaces(await leggiFoto(files[i]), opz).withFaceLandmarks().withFaceDescriptors();
+        if (r.length === 1) buoni.push({ file: files[i].name, volto: Array.from(r[0].descriptor) });
+        else scarti.push(files[i].name + ": " + (r.length ? "ci sono più volti" : "non vedo un volto"));
+      } catch (e) { scarti.push(files[i].name + ": " + (e.message === "formato non leggibile" ? e.message : "non sono riuscito a leggerla")); }
+    }
+    var gia = persone.filter(function (p) { return p.nome.toLowerCase() === nome.toLowerCase(); })[0];
+    var vecchi = gia ? gia.volti : [];
+    // una foto vale se somiglia ad almeno metà delle altre: scarta quelle di un'altra persona
+    var tutti = vecchi.concat(buoni.map(function (b) { return b.volto; }));
+    var nuovi = buoni.filter(function (b) {
+      var altri = tutti.filter(function (v) { return v !== b.volto; });
+      var simili = altri.filter(function (v) { return faceapi.euclideanDistance(b.volto, v) <= STESSA_PERSONA; }).length;
+      if (simili * 2 >= altri.length) return true;
+      scarti.push(b.file + ": non somiglia " + (vecchi.length ? "al volto già registrato" : "alle altre foto"));
+      return false;
+    }).map(function (b) { return b.volto; });
+    var note = scarti.length ? "\nFoto scartate:\n" + scarti.join("\n") : "";
+    if (!nuovi.length) { $("esitoFoto").textContent = "Nessuna foto adatta per " + nome + ": nessun volto aggiunto." + note; return; }
+    persone = persone.filter(function (p) { return p !== gia; });
+    persone.push({ nome: gia ? gia.nome : nome, saluto: saluto || (gia && gia.saluto) || "", volti: vecchi.concat(nuovi).slice(-MASSIMO_VOLTI) });
+    salvaPersone(persone); disegnaElenco();
+    $("nuovoNome").value = ""; $("nuovoSaluto").value = "";
+    $("esitoFoto").textContent = "Fatto: " + nome + ", foto usate: " + nuovi.length + "." +
+      (vecchi.length + nuovi.length < 3 ? " Per riconoscere meglio, aggiungine altre con lo stesso nome." : "") + note;
+  }
+  $("btnFoto").onclick = function () {
+    if (!$("nuovoNome").value.trim()) { $("esitoFoto").textContent = "Scrivi prima il nome."; return; }
+    $("fileFoto").click();
+  };
+  $("fileFoto").onchange = async function () {
+    var files = Array.from(this.files); this.value = "";
+    if (!files.length) return;
+    var campi = ["btnFoto", "btnRegistra", "nuovoNome"];
+    campi.forEach(function (id) { $(id).disabled = true; });
+    try { await usaFoto(files); }
+    catch (e) { $("esitoFoto").textContent = "Non sono riuscito a leggere le foto: riprova."; }
+    campi.forEach(function (id) { $(id).disabled = false; });
+  };
+
   // ---------- Microfono (dove il browser lo permette) ----------
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   function ascolta() {

@@ -65,12 +65,14 @@
 
   <details id="gestione" class="nascosto">
     <summary>Aggiungi o togli una persona</summary>
-    <p class="nota">Registra il volto di chi ha dato il consenso. Guarda la fotocamera e premi il pulsante.</p>
+    <p class="nota">Registra il volto di chi ha dato il consenso. Scrivi il nome, poi guarda la fotocamera e premi "Registra il volto", oppure scegli da 3 a 5 foto in cui la persona è da sola, di fronte e ben illuminata. Le foto vengono lette qui: non vengono salvate né inviate.</p>
     <div class="riga">
       <input id="nuovoNome" placeholder="Nome (es. Gary)">
       <input id="nuovoSaluto" placeholder="Saluto (es. Ciao Gary, come stai?)">
     </div>
-    <div class="riga" style="margin-top:8px"><button id="btnRegistra" class="sec">Registra il volto</button></div>
+    <div class="riga" style="margin-top:8px"><button id="btnRegistra" class="sec">Registra il volto</button><button type="button" id="btnFoto" class="sec">Usa delle foto</button></div>
+    <input type="file" id="fileFoto" accept="image/*" multiple class="nascosto" aria-label="Foto della persona">
+    <p class="nota" id="esitoFoto" aria-live="polite" style="white-space:pre-line"></p>
     <div class="persone" id="elenco"></div>
   </details>
   <!-- Visibile solo nell'anteprima sul PC (anteprima.py): salva nella cartella Voce -->
