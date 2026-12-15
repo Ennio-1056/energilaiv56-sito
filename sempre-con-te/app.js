@@ -209,7 +209,7 @@
   async function riconosci() {
     stato.textContent = "Guardo chi c'è…";
     var inizio = Date.now(), ultimo = null, conferme = 0;
-    while (Date.now() - inizio < C.attesaRiconoscimento * 1000) {
+    while (persone.length && Date.now() - inizio < C.attesaRiconoscimento * 1000) {
       if (persone.length) {
         var d = await descrittore();
         var p = d && chiEQuesto(d);
@@ -235,7 +235,26 @@
     $("chiSei").classList.remove("nascosto");
   }
 
+  // Cerca chi c'è davanti: all'avvio e ogni volta che si preme "Riconoscimi"
+  async function cercaPersona() {
+    var b = $("btnRiconosci");
+    b.classList.remove("nascosto"); b.disabled = true;
+    ferma();
+    $("chiSei").classList.add("nascosto");
+    var p = null;
+    try {
+      var traccia = video.srcObject && video.srcObject.getVideoTracks()[0];
+      if (!traccia || traccia.readyState === "ended") await avviaCamera();   // il telefono può spegnerla quando si cambia app
+      else if (video.paused) await video.play();
+      p = await riconosci();
+      if (!p) stato.textContent = persone.length ? "Non ti ho riconosciuto." : "Non conosco ancora nessuno: aggiungi una persona qui sotto.";
+    } catch (e) { stato.textContent = "Fotocamera non disponibile: scegli chi sei."; }
+    b.disabled = false;
+    if (p) inizia(p); else mostraScelte();
+  }
+
   async function inizia(p) {
+    if (persona && persona.nome !== p.nome) $("chat").innerHTML = "";   // persona nuova, conversazione nuova
     persona = p;
     stato.textContent = "Ciao " + p.nome + "!";
     $("dialogo").classList.remove("nascosto");
@@ -430,9 +449,9 @@
     }
     disegnaElenco();
     $("gestione").classList.remove("nascosto");
-    var p = await riconosci();
-    if (p) inizia(p); else mostraScelte();
+    cercaPersona();
   };
+  $("btnRiconosci").onclick = cercaPersona;
   $("btnRegistra").onclick = registra;
   $("btnMic").onclick = ascolta;
   $("form").onsubmit = function (e) {
