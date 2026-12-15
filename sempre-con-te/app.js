@@ -65,67 +65,110 @@
   }
 
   // ---------- Chat ----------
-  function aggiungi(chi, testo, nota) {
+  function aggiungi(chi, testo, fonti) {
     var d = document.createElement("div");
     d.className = "m " + chi;
     d.textContent = testo;
-    if (nota) { var s = document.createElement("small"); s.textContent = nota; d.appendChild(s); }
+    (fonti || []).forEach(function (v, i) {
+      var s = document.createElement("small");
+      if (i === 0) s.textContent = v.url ? "Dalla pagina: " : "Dalla registrazione: ";
+      else s.textContent = "Vedi anche: ";
+      var e = document.createElement(v.url ? "a" : "span");
+      e.textContent = v.pagina || v.titolo;
+      if (v.url) { e.href = "../" + v.url; e.target = "_blank"; e.rel = "noopener"; e.style.color = "inherit"; }
+      s.appendChild(e); d.appendChild(s);
+    });
     $("chat").appendChild(d);
     $("chat").scrollTop = $("chat").scrollHeight;
   }
 
   // ---------- Conoscenza: ricerca nei testi del sito ----------
-  var STOP = new Set("il lo la gli le uno una del dello della dei degli delle con per tra fra che chi cui non sono hai mio mia tuo tua suo sua questo questa quello quella sito come cosa quale quali quanto dove quando perche parli parla puoi dimmi dammi vorrei sapere hanno essere anche molto ancora tutto tutti nel nella sul sulla dal dalla alla alle agli".split(" "));
-  function norm(s) { return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9\s]/g, " "); }
-  function toks(s) { return norm(s).split(/\s+/).filter(function (w) { return w.length > 2 && !STOP.has(w); }).map(function (w) { return w.slice(0, 6); }); }
+  var STOP = new Set(("il lo la gli le uno una del dello della dei degli delle con per tra fra che chi cui non sono hai mio mia miei tuo tua tuoi suo sua questo questa quello quella " +
+    "sito come cosa cos quale quali quanto quanti quante dove quando perche parli parla parlami parlarmi puoi dimmi dammi vorrei voglio sapere sai conosci racconta raccontami spiega spiegami " +
+    "pensi trovo trova trovi significa vuol dire visto vista hanno era essere anche molto ancora tutto tutti nel nella nei nelle sul sulla dal dalla alla alle agli allo stato stata fatto ciao grazie favore posso potrei com qual era eri sei dice dici chiama chiami facevate facevi facevano fate fai fare c e").split(" "));
+  function norm(s) { return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " "); }
+  function toks(s) { return norm(s).split(/\s+/).filter(function (w) { return w.length > 2 && !STOP.has(w); }).map(radice); }
+  // radice semplice: toglie la vocale finale (concerto/concerti) e tiene al massimo 7 lettere
+  function radice(w) { return (w.length > 4 ? w.replace(/(hi|he|[aeiou])$/, "") : w).slice(0, 7); }
 
-  var base = [], df = {};
+  var base = [], df = {}, media = 1;
   function indicizza(voci) {
+    var tot = 0;
     base = voci.map(function (v) {
-      var tf = {};
-      toks((v.titolo + " ") .repeat(3) + v.testo).forEach(function (t) { tf[t] = (tf[t] || 0) + 1; });
-      Object.keys(tf).forEach(function (t) { df[t] = (df[t] || 0) + 1; });
-      return { v: v, tf: tf };
+      var tf = {}, tit = {}, parole = toks(v.testo);
+      parole.forEach(function (t) { tf[t] = (tf[t] || 0) + 1; });
+      toks(v.titolo + " " + (v.chiavi || "")).forEach(function (t) { tit[t] = 1; });
+      Object.keys(Object.assign({}, tf, tit)).forEach(function (t) { df[t] = (df[t] || 0) + 1; });
+      tot += parole.length;
+      return { v: v, tf: tf, tit: tit, nt: toks(v.titolo).length, n: parole.length };
     });
+    media = tot / (base.length || 1);
   }
+  function peso(t) { return Math.log(1 + base.length / ((df[t] || 0) + 0.5)); }
   function cerca(domanda, n) {
-    var q = toks(domanda), N = base.length || 1;
+    if (/^(ma |ciao )?(tu )?(chi sei|come ti chiami|presentati)/.test(norm(domanda).trim())) return base.slice(0, 1).map(function (d) { return { v: d.v }; });
+    var q = Array.from(new Set(toks(domanda)));
+    var max = q.reduce(function (s, t) { return s + peso(t); }, 0);
+    if (!max) return [];
     return base.map(function (d) {
-      var s = 0, hit = 0;
+      var s = 0, coperto = 0;
       q.forEach(function (t) {
-        if (d.tf[t]) { hit++; s += (1 + Math.log(d.tf[t])) * Math.log(1 + N / df[t]); }
+        if (!d.tf[t] && !d.tit[t]) return;
+        var f = d.tf[t] || 0, p = peso(t);
+        coperto += p;
+        s += p * (f * 2.2 / (f + 1.2 * (0.5 + 0.5 * d.n / media)) + (d.tit[t] ? 1.6 : 0));
       });
-      return { v: d.v, s: s, hit: hit };
-    }).filter(function (x) { return x.hit > 0 && x.s >= 1.2; })
+      var titolo = d.nt;
+      var nelTitolo = q.filter(function (t) { return d.tit[t]; }).length;
+      if (titolo) s *= 1 + 0.5 * Math.min(1, nelTitolo / titolo);     // titolo che corrisponde quasi del tutto
+      if (d.v.elenco) s *= 0.6;
+      if (d.v.base) s *= 1.25;                            // le voci scritte a mano hanno la precedenza
+      return { v: d.v, s: s * coperto / max, copertura: coperto / max, titolo: nelTitolo > 0 };
+    }).filter(function (x) { return x.copertura >= 0.7; })  // se manca una parola importante, meglio dire "non lo so"
       .sort(function (a, b) { return b.s - a.s; }).slice(0, n || 3);
   }
-  function estratto(t) {
-    var fr = t.split(/(?<=[.!?])\s+/);
+  // Il pezzo di testo che risponde meglio: parte dalla frase con più parole della domanda
+  function estratto(t, domanda, dallInizio) {
+    var fr = t.split(/(?<=[.!?…][»”"]?)\s+/), q = new Set(toks(domanda)), k = 0, migliore = -1;
+    if (!dallInizio) fr.forEach(function (f, i) {
+      var s = 0, gia = {};
+      toks(f + " " + (fr[i + 1] || "")).forEach(function (w) { if (q.has(w) && !gia[w]) { gia[w] = 1; s += peso(w); } });
+      if (s > migliore + 0.01) { migliore = s; k = i; }
+    });
     var out = "";
-    for (var i = 0; i < fr.length && out.length < 330; i++) out += (out ? " " : "") + fr[i];
+    for (var i = k; i < fr.length && (!out || out.length + fr[i].length < 420); i++) out += (out ? " " : "") + fr[i];
     return out;
   }
   async function rispondi(domanda) {
-    var trovati = cerca(domanda, 3);
+    var trovati = cerca(domanda, 6);
     if (!trovati.length) {
       return { testo: "Questo sul mio sito non l'ho trovato, e preferisco non inventare. Se vuoi, scrivimi a " + C.emailContatto + " e ne parliamo.", audio: null, fonte: null };
     }
     if (C.rispostaUrl) {
       try {
         var r = await fetch(C.rispostaUrl, { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ domanda: domanda, persona: persona && persona.nome, passaggi: trovati.map(function (x) { return x.v; }) }) });
+          body: JSON.stringify({ domanda: domanda, persona: persona && persona.nome, passaggi: trovati.slice(0, 3).map(function (x) { return x.v; }) }) });
         if (r.ok) { var j = await r.json(); if (j.risposta) return { testo: j.risposta, audio: null, fonte: trovati[0].v }; }
       } catch (e) {}
     }
     var b = trovati[0].v;
-    return { testo: estratto(b.testo), audio: b.audio ? (b.audio.indexOf("/") < 0 ? C.cartellaVoce + b.audio : b.audio) : null, fonte: b };
+    return { testo: estratto(b.testo, domanda, b.base || b.testo.length < 420 || (b.breve && /\b(quando|dove|anno|data)\b/i.test(domanda))), altre: altrePagine(trovati), audio: b.audio ? (b.audio.indexOf("/") < 0 ? C.cartellaVoce + b.audio : b.audio) : null, fonte: b };
+  }
+  function altrePagine(trovati) {
+    var viste = {}, out = [];
+    viste[(trovati[0].v.url || "").split("#")[0]] = 1;
+    trovati.slice(1).forEach(function (x) {
+      var u = (x.v.url || "").split("#")[0];
+      if (u && !viste[u] && out.length < 2) { viste[u] = 1; out.push(x.v); }
+    });
+    return out;
   }
   async function conversa(domanda) {
     domanda = domanda.trim();
     if (!domanda) return;
     aggiungi("io", domanda);
     var r = await rispondi(domanda);
-    aggiungi("lui", r.testo, r.fonte ? "Ne parlo nella sezione " + r.fonte.sezione : null);
+    aggiungi("lui", r.testo, r.fonte ? [r.fonte].concat(r.altre || []) : null);
     await parla(r.testo, r.audio);
   }
 

@@ -13,13 +13,13 @@ La fotocamera funziona solo da un indirizzo https o da localhost, quindi non dal
 
 ## La tua voce
 - **Subito, senza servizi a pagamento:** registra tu i saluti. Metti nella cartella `voce/` un file `saluto-gary.mp3` (nome in minuscolo, senza spazi né accenti). Se il file c'è, viene suonato al posto della voce sintetica.
-- **Per le risposte più frequenti:** in `knowledge.json` aggiungi `"audio": "brianza.mp3"` a una voce e metti il file in `voce/`.
+- **Per le risposte più frequenti:** in `conoscenza-base.json` aggiungi `"audio": "brianza.mp3"` a una voce e metti il file in `voce/`.
 - **Voce clonata (fase 2):** serve un piccolo servizio tuo che chiami un sintetizzatore con la tua voce clonata e restituisca l'audio. Il suo indirizzo va in `vocePersonaleUrl` in `config.js`. La chiave del servizio non va mai scritta nel file della pagina.
 
 ## Dati del sito
-`knowledge.json` contiene ora una base iniziale scritta dai riassunti delle pagine. Per usare i testi veri:
-`node sempre-con-te/costruisci-conoscenza.js . sempre-con-te/knowledge.json`
-(da eseguire nella cartella con i file HTML del sito).
+- `conoscenza-base.json`: le voci scritte a mano (riassunti e registrazioni). È il file da modificare. In `"chiavi"` si possono aggiungere altre parole con cui trovare la voce.
+- `knowledge.json`: si crea da solo, unendo quelle voci al testo intero delle pagine. Non va modificato a mano.
+Dopo aver aggiunto o cambiato una pagina, dalla cartella del sito: `node sempre-con-te/costruisci-conoscenza.js`
 
 ## Risposte più libere (fase 2)
 Ora la risposta è il brano più pertinente del sito. Per risposte discorsive serve un servizio che riceva domanda e brani e li rielabori con un modello di linguaggio: indirizzo in `rispostaUrl`.
