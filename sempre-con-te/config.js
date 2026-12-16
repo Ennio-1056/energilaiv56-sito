@@ -12,9 +12,9 @@ window.SCT = {
   // e restituisce un file audio. Lascia null per usare la voce italiana del dispositivo.
   vocePersonaleUrl: null,
 
-  // Risposte generate (opzionale, fase 2): indirizzo di un tuo servizio che riceve
-  // {"domanda": "...", "persona": "...", "passaggi": [...]} e restituisce {"risposta": "..."}.
-  // Lascia null per rispondere solo con i testi del sito.
+  // Risposte di Claude: indirizzo (.../exec) dello script Google SempreConTe-Claude, che custodisce la chiave.
+  // Claude riceve la domanda e i brani del sito più vicini, e li usa solo se servono.
+  // Con null, o se lo script non risponde, l'app usa solo i testi del sito.
   rispostaUrl: null,
 
   // Quanto deve somigliare un volto a quello registrato (più basso = più severo).

@@ -105,7 +105,7 @@
     media = tot / (base.length || 1);
   }
   function peso(t) { return Math.log(1 + base.length / ((df[t] || 0) + 0.5)); }
-  function cerca(domanda, n) {
+  function cerca(domanda, n, soglia) {
     if (/^(ma |ciao )?(tu )?(chi sei|come ti chiami|presentati)/.test(norm(domanda).trim())) return base.slice(0, 1).map(function (d) { return { v: d.v }; });
     var q = Array.from(new Set(toks(domanda)));
     var max = q.reduce(function (s, t) { return s + peso(t); }, 0);
@@ -124,7 +124,7 @@
       if (d.v.elenco) s *= 0.6;
       if (d.v.base) s *= 1.25;                            // le voci scritte a mano hanno la precedenza
       return { v: d.v, s: s * coperto / max, copertura: coperto / max, titolo: nelTitolo > 0 };
-    }).filter(function (x) { return x.copertura >= 0.7; })  // se manca una parola importante, meglio dire "non lo so"
+    }).filter(function (x) { return x.copertura >= (soglia || 0.7); })  // se manca una parola importante, meglio dire "non lo so"
       .sort(function (a, b) { return b.s - a.s; }).slice(0, n || 3);
   }
   // Il pezzo di testo che risponde meglio: parte dalla frase con più parole della domanda
@@ -139,17 +139,45 @@
     for (var i = k; i < fr.length && (!out || out.length + fr[i].length < 420); i++) out += (out ? " " : "") + fr[i];
     return out;
   }
+  // Saluti e convenevoli, quando Claude non è collegato o non risponde
+  function convenevoli(domanda) {
+    var t = norm(domanda).replace(/\s+/g, " ").trim();
+    if (/^((ciao|salve|buongiorno|buon giorno|buonasera|buona sera|ehi) )?(e tu )?(come (stai|va|ti senti|te la passi)|tutto bene)( (oggi|tu|bene|stamattina|stasera))*$/.test(t)) return "Bene, grazie! Spero anche tu. Di cosa ti piacerebbe parlare?";
+    if (/^(ciao|salve|buongiorno|buon giorno|buonasera|buona sera|ehi)$/.test(t)) return "Ciao! Cosa ti piacerebbe sapere?";
+    if (/^(ok |bene )?(grazie|ti ringrazio)( (mille|tante|a te|di tutto))*$/.test(t)) return "Prego, è un piacere!";
+    if (/^(ciao ciao|arrivederci|a presto|a domani|buonanotte|buona notte|addio)$/.test(t)) return "A presto!";
+    return null;
+  }
+  // Risposta di Claude, tramite lo script Google: riceve i brani più vicini e decide se usarli
+  async function chiediAClaude(domanda) {
+    var viste = new Set(), brani = [], prima = storia.filter(function (b) { return b.chi === "io"; }).pop();
+    cerca(domanda, 5, 0.3).concat(prima ? cerca(prima.testo + " " + domanda, 3, 0.3) : []).forEach(function (x) {
+      if (!viste.has(x.v) && brani.length < 6) { viste.add(x.v); brani.push(x.v); }
+    });
+    var stop = new AbortController(), t = setTimeout(function () { stop.abort(); }, 40000);
+    try {
+      // senza intestazione JSON: gli script Google non accettano la richiesta preliminare del browser
+      var r = await fetch(C.rispostaUrl, { method: "POST", signal: stop.signal,
+        body: JSON.stringify({ domanda: domanda, storia: storia.slice(-6), brani: brani.map(function (v) { return { titolo: v.titolo, testo: v.testo }; }) }) });
+      var j = await r.json();
+      if (!j.risposta) throw new Error(j.errore || "risposta vuota");
+      var fonti = [], pagine = {};
+      (j.usati || []).forEach(function (n) {
+        var v = brani[n], u = v && (v.url || "").split("#")[0];
+        if (v && !pagine[u] && fonti.length < 3) { pagine[u] = 1; fonti.push(v); }
+      });
+      return { testo: j.risposta, audio: null, fonte: fonti[0] || null, altre: fonti.slice(1) };
+    } finally { clearTimeout(t); }
+  }
   async function rispondi(domanda) {
+    if (C.rispostaUrl) {
+      try { return await chiediAClaude(domanda); } catch (e) { console.warn("Claude non risponde, uso i testi del sito:", e.message); }
+    }
+    var breve = convenevoli(domanda);
+    if (breve) return { testo: breve, audio: null, fonte: null };
     var trovati = cerca(domanda, 6);
     if (!trovati.length) {
       return { testo: "Questo sul mio sito non l'ho trovato, e preferisco non inventare. Se vuoi, scrivimi a " + C.emailContatto + " e ne parliamo.", audio: null, fonte: null };
-    }
-    if (C.rispostaUrl) {
-      try {
-        var r = await fetch(C.rispostaUrl, { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ domanda: domanda, persona: persona && persona.nome, passaggi: trovati.slice(0, 3).map(function (x) { return x.v; }) }) });
-        if (r.ok) { var j = await r.json(); if (j.risposta) return { testo: j.risposta, audio: null, fonte: trovati[0].v }; }
-      } catch (e) {}
     }
     var b = trovati[0].v;
     return { testo: estratto(b.testo, domanda, b.base || b.testo.length < 420 || (b.breve && /\b(quando|dove|anno|data)\b/i.test(domanda))), altre: altrePagine(trovati), audio: b.audio ? (b.audio.indexOf("/") < 0 ? C.cartellaVoce + b.audio : b.audio) : null, fonte: b };
@@ -163,11 +191,21 @@
     });
     return out;
   }
+  var storia = [], pensando = false;   // ultime battute, per capire domande come "e quando è successo?"
   async function conversa(domanda) {
-    domanda = domanda.trim();
-    if (!domanda) return;
+    domanda = domanda.trim().slice(0, 500);
+    if (!domanda || pensando) return;
+    ferma();
     aggiungi("io", domanda);
-    var r = await rispondi(domanda);
+    var chi = persona, r, attesa = document.createElement("div");
+    attesa.className = "m lui"; attesa.textContent = "Ci penso…";
+    $("chat").appendChild(attesa); $("chat").scrollTop = $("chat").scrollHeight;
+    pensando = true; $("btnInvia").disabled = $("btnMic").disabled = true;
+    try { r = await rispondi(domanda); }
+    finally { attesa.remove(); pensando = false; $("btnInvia").disabled = $("btnMic").disabled = false; }
+    if (chi !== persona) return;       // nel frattempo è arrivata un'altra persona
+    storia.push({ chi: "io", testo: domanda }, { chi: "lui", testo: r.testo });
+    storia = storia.slice(-6);
     aggiungi("lui", r.testo, r.fonte ? [r.fonte].concat(r.altre || []) : null);
     await parla(r.testo, r.audio);
   }
@@ -254,7 +292,7 @@
   }
 
   async function inizia(p) {
-    if (persona && persona.nome !== p.nome) $("chat").innerHTML = "";   // persona nuova, conversazione nuova
+    if (persona && persona.nome !== p.nome) { $("chat").innerHTML = ""; storia = []; }   // persona nuova, conversazione nuova
     persona = p;
     stato.textContent = "Ciao " + p.nome + "!";
     $("dialogo").classList.remove("nascosto");
@@ -431,6 +469,7 @@
   }
 
   // ---------- Avvio ----------
+  if (C.rispostaUrl) $("notaClaude").classList.remove("nascosto");
   $("btnInizia").onclick = async function () {
     $("avvio").classList.add("nascosto");
     $("scena").classList.remove("nascosto");
@@ -456,6 +495,7 @@
   $("btnMic").onclick = ascolta;
   $("form").onsubmit = function (e) {
     e.preventDefault();
+    if (pensando) return;
     var t = $("domanda").value; $("domanda").value = "";
     conversa(t);
   };

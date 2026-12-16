@@ -44,6 +44,7 @@
     <p>Appoggia il telefono o il tablet davanti a te e premi <b>Inizia</b>. Ti riconoscerò e ti saluterò.</p>
     <div class="riga"><button id="btnInizia">Inizia</button></div>
     <p class="nota">La fotocamera serve solo a riconoscerti. Le immagini non vengono registrate né inviate: restano su questo dispositivo. Se usi il microfono 🎤, la voce viene trascritta dal servizio del tuo browser, che può inviarla al suo produttore.</p>
+    <p class="nota nascosto" id="notaClaude">Le risposte sono scritte da Claude, un'intelligenza artificiale, e possono contenere errori. Le domande passano da Google e vengono inviate ad Anthropic: non scrivere dati riservati.</p>
   </section>
 
   <section id="scena" class="nascosto">
@@ -58,9 +59,9 @@
   <section id="dialogo" class="nascosto">
     <div class="chat" id="chat" aria-live="polite"></div>
     <form id="form">
-      <input id="domanda" placeholder="Chiedimi qualcosa sul mio sito…" autocomplete="off">
+      <input id="domanda" placeholder="Chiedimi qualcosa…" maxlength="500" autocomplete="off">
       <button type="button" class="sec" id="btnMic" title="Parla">🎤</button>
-      <button type="submit">Invia</button>
+      <button type="submit" id="btnInvia">Invia</button>
     </form>
   </section>
 

@@ -4,7 +4,7 @@
 1. Si apre con la fotocamera e riconosce chi sta guardando (solo persone che hai registrato).
 2. Se non è sicuro, chiede "Chi sei?" con i nomi su pulsanti.
 3. Saluta con la frase scelta per quella persona (es. "Ciao Gary, come stai?").
-4. Poi risponde alle domande usando solo i testi del tuo sito. Se non trova nulla lo dice, non inventa.
+4. Poi risponde alle domande: con Claude, che usa i testi del sito quando servono, oppure, se non è collegato, solo con i testi del sito.
 
 ## Come provarlo
 La fotocamera funziona solo da un indirizzo https o da localhost, quindi non dal file aperto con doppio clic.
@@ -22,8 +22,8 @@ La fotocamera funziona solo da un indirizzo https o da localhost, quindi non dal
 - `knowledge.json`: si crea da solo, unendo quelle voci al testo intero delle pagine. Non va modificato a mano.
 Dopo aver aggiunto o cambiato una pagina, dalla cartella del sito: `node sempre-con-te/costruisci-conoscenza.js`
 
-## Risposte più libere (fase 2)
-Ora la risposta è il brano più pertinente del sito. Per risposte discorsive serve un servizio che riceva domanda e brani e li rielabori con un modello di linguaggio: indirizzo in `rispostaUrl`.
+## Risposte di Claude
+Lo script Google nella cartella `SempreConTe-Claude` (fuori dal sito) riceve la domanda e i brani del sito più vicini e chiede la risposta a Claude. Il suo indirizzo va in `rispostaUrl` in `config.js`; la chiave sta solo nelle proprietà dello script. Se lo script manca o non risponde, l'app torna a usare i soli testi del sito.
 
 ## Privacy
 I volti registrati sono descritti da numeri e restano nel browser di quel dispositivo; nessuna immagine viene salvata o inviata. Registra solo persone che hanno dato il consenso. Per ogni persona c'è il pulsante "Togli".
