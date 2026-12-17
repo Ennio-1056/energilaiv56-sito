@@ -345,7 +345,10 @@
     var altro = document.createElement("button"); altro.className = "sec"; altro.textContent = "Un ospite";
     altro.onclick = function () { $("chiSei").classList.add("nascosto"); inizia({ nome: "amico", saluto: "Ciao, piacere di conoscerti! Cosa ti piacerebbe sapere?", volti: [] }); };
     box.appendChild(altro);
+    var vuoto = !persone.length && opzioni;      // prima volta su questo dispositivo: si guida alla registrazione
+    $("testoChiSei").textContent = vuoto ? "Su questo dispositivo non conosco ancora nessuno. Scrivi il tuo nome qui sotto e premi «Registra il volto»: basta farlo una volta." : "Non ti ho riconosciuto. Chi sei?";
     $("chiSei").classList.remove("nascosto");
+    if (vuoto) { $("gestione").open = true; $("nuovoNome").focus(); }
   }
 
   // Cerca chi c'è davanti: all'avvio e ogni volta che si preme "Riconoscimi"
@@ -566,7 +569,12 @@
     cercaPersona();
   };
   $("btnRiconosci").onclick = cercaPersona;
-  $("btnRegistra").onclick = async function () { await registra(); if (DA_SOLA) spegniCamera(); };
+  $("btnRegistra").onclick = async function () { 
+    var primi = !persone.length;
+    await registra();
+    if (primi && persone.length) cercaPersona();      // appena registrato il primo volto, lo saluta subito
+    else if (DA_SOLA) spegniCamera();
+  };
   $("btnMic").onclick = ascolta;
   $("form").onsubmit = function (e) {
     e.preventDefault();
