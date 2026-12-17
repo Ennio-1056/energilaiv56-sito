@@ -85,7 +85,7 @@
   // ---------- Conoscenza: ricerca nei testi del sito ----------
   var STOP = new Set(("il lo la gli le uno una del dello della dei degli delle con per tra fra che chi cui non sono hai mio mia miei tuo tua tuoi suo sua questo questa quello quella " +
     "sito come cosa cos quale quali quanto quanti quante dove quando perche parli parla parlami parlarmi puoi dimmi dammi vorrei voglio sapere sai conosci racconta raccontami spiega spiegami " +
-    "pensi trovo trova trovi significa vuol dire visto vista hanno era essere anche molto ancora tutto tutti nel nella nei nelle sul sulla dal dalla alla alle agli allo stato stata fatto ciao grazie favore posso potrei com qual era eri sei dice dici chiama chiami facevate facevi facevano fate fai fare c e").split(" "));
+    "pensi trovo trova trovi significa vuol dire visto vista hanno era essere anche molto ancora tutto tutti nel nella nei nelle sul sulla dal dalla alla alle agli allo stato stata fatto ciao grazie favore posso potrei com qual era eri sei dice dici chiama chiami facevate facevi facevano fate fai fare c e parliamo parlare parlato argomento piacerebbe piace interessa ascoltare sentire invece allora quindi proprio").split(" "));
   function norm(s) { return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " "); }
   function toks(s) { return norm(s).split(/\s+/).filter(function (w) { return w.length > 2 && !STOP.has(w); }).map(radice); }
   // radice semplice: toglie la vocale finale (concerto/concerti) e tiene al massimo 7 lettere
@@ -105,7 +105,7 @@
     media = tot / (base.length || 1);
   }
   function peso(t) { return Math.log(1 + base.length / ((df[t] || 0) + 0.5)); }
-  function cerca(domanda, n, soglia) {
+  function cerca(domanda, n, soglia, vicino) {
     if (/^(ma |ciao )?(tu )?(chi sei|come ti chiami|presentati)/.test(norm(domanda).trim())) return base.slice(0, 1).map(function (d) { return { v: d.v }; });
     var q = Array.from(new Set(toks(domanda)));
     var max = q.reduce(function (s, t) { return s + peso(t); }, 0);
@@ -123,31 +123,102 @@
       if (titolo) s *= 1 + 0.5 * Math.min(1, nelTitolo / titolo);     // titolo che corrisponde quasi del tutto
       if (d.v.elenco) s *= 0.6;
       if (d.v.base) s *= 1.25;                            // le voci scritte a mano hanno la precedenza
-      return { v: d.v, s: s * coperto / max, copertura: coperto / max, titolo: nelTitolo > 0 };
-    }).filter(function (x) { return x.copertura >= (soglia || 0.7); })  // se manca una parola importante, meglio dire "non lo so"
+      if (vicino) s *= pagina(d.v) === pagina(vicino) ? 3 : d.v.sezione === vicino.sezione ? 1.8 : 1;   // si resta in argomento
+      var debole = q.length === 1 && !nelTitolo && !d.v.base && (d.tf[q[0]] || 0) < 2;   // una sola parola trovata per caso
+      return { v: d.v, s: debole ? 0 : s * coperto / max, copertura: coperto / max, titolo: nelTitolo > 0 };
+    }).filter(function (x) { return x.s > 0 && x.copertura >= (soglia || 0.7); })  // se manca una parola importante, meglio dire "non lo so"
       .sort(function (a, b) { return b.s - a.s; }).slice(0, n || 3);
   }
-  // Il pezzo di testo che risponde meglio: parte dalla frase con più parole della domanda
-  function estratto(t, domanda, dallInizio) {
-    var fr = t.split(/(?<=[.!?…][»”"]?)\s+/), q = new Set(toks(domanda)), k = 0, migliore = -1;
-    if (!dallInizio) fr.forEach(function (f, i) {
+  function pagina(v) { return (v.url || "").split("#")[0]; }
+  function frasi(t) { return t.split(/(?<=[.!?…][»”"]?)\s+/); }
+  // Le frasi a partire dalla numero k, fino a circa 420 caratteri; "fine" è la prima non letta
+  function pezzo(fr, k) {
+    var out = "", i = k;
+    for (; i < fr.length && (!out || out.length + fr[i].length < 420); i++) out += (out ? " " : "") + fr[i];
+    return { testo: out, fine: i };
+  }
+  // Il punto del testo che risponde meglio: la frase con più parole della domanda
+  function inizioMigliore(fr, domanda) {
+    var q = new Set(toks(domanda)), k = 0, migliore = -1;
+    fr.forEach(function (f, i) {
       var s = 0, gia = {};
       toks(f + " " + (fr[i + 1] || "")).forEach(function (w) { if (q.has(w) && !gia[w]) { gia[w] = 1; s += peso(w); } });
       if (s > migliore + 0.01) { migliore = s; k = i; }
     });
-    var out = "";
-    for (var i = k; i < fr.length && (!out || out.length + fr[i].length < 420); i++) out += (out ? " " : "") + fr[i];
-    return out;
+    return k;
   }
-  // Saluti e convenevoli, quando Claude non è collegato o non risponde
-  function convenevoli(domanda) {
-    var t = norm(domanda).replace(/\s+/g, " ").trim();
+
+  // ---------- Filo del discorso (risposte con i soli testi del sito) ----------
+  // tema: di cosa si sta parlando e fin dove si è letto; proposta: l'argomento appena offerto; ultima: per ripetere
+  var tema = null, proposta = null, ultima = null;
+  var ARGOMENTI = "Posso raccontarti dei concerti che ho visto, della Brianza e di Vedano al Lambro, dei giochi di quando eravamo ragazzi, del mio libro o delle mie letture. Cosa scegli?";
+  function dimentica() { tema = proposta = ultima = null; storia = []; }
+  function semplice(t) { return { testo: t, audio: null, fonte: null }; }
+  // vero se la frase è fatta solo di queste parole
+  function soloParole(t, elenco) { var e = elenco.split(" "); return !!t && t.split(" ").every(function (w) { return e.indexOf(w) >= 0; }); }
+
+  // Saluti, convenevoli e domande che non riguardano il sito
+  function convenevoli(t) {
     if (/^((ciao|salve|buongiorno|buon giorno|buonasera|buona sera|ehi) )?(e tu )?(come (stai|va|ti senti|te la passi)|tutto bene)( (oggi|tu|bene|stamattina|stasera))*$/.test(t)) return "Bene, grazie! Spero anche tu. Di cosa ti piacerebbe parlare?";
-    if (/^(ciao|salve|buongiorno|buon giorno|buonasera|buona sera|ehi)$/.test(t)) return "Ciao! Cosa ti piacerebbe sapere?";
-    if (/^(ok |bene )?(grazie|ti ringrazio)( (mille|tante|a te|di tutto))*$/.test(t)) return "Prego, è un piacere!";
+    if (/^(ciao|salve|buongiorno|buon giorno|buonasera|buona sera|ehi)( (ennio|a te))?$/.test(t)) return "Ciao! Cosa ti piacerebbe sapere?";
+    if (/\b(male|malissimo|solo|sola|triste|giu|stanco|stanca)\b/.test(t) && soloParole(t, "sto mi sento sono un po molto tanto oggi male malissimo solo sola triste giu stanco stanca e") ||
+        /^non (sto|mi sento) (tanto |molto )?bene( oggi)?$/.test(t)) return "Mi dispiace. Se ti va, chiama una persona cara e parlane insieme; se stai male, senti il medico o chiama il 112. Intanto, se vuoi, ti racconto qualcosa.";
+    if (/\b(bene|benissimo)\b/.test(t) && soloParole(t, "anche anch io si sto va mi sento tutto molto abbastanza bene benissimo grazie dai e oggi")) return "Mi fa piacere! " + ARGOMENTI;
+    if (/^(ok )?(grazie|ti ringrazio)( (mille|tante|a te|di tutto))*$/.test(t)) return "Prego, è un piacere!";
     if (/^(ciao ciao|arrivederci|a presto|a domani|buonanotte|buona notte|addio)$/.test(t)) return "A presto!";
+    if (/\b(cosa|che) (altro )?(puoi|sai|possiamo) (fare|parlare|raccontar|dir)|\bcosa posso chieder|\bdi cosa parliamo|^(non (lo )?so|non saprei|scegli tu|fai tu|boh)\b/.test(t)) return ARGOMENTI;
+    if (/^(mi dici |sai )?che (ore sono|ora e)( adesso| ora)?$/.test(t)) return "Sono le " + new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + ".";
+    if (/^(mi dici |sai )?che giorno e( oggi)?$/.test(t)) return "Oggi è " + new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + ".";
+    if (/^(quanti anni hai|dove (abiti|vivi)|sei sposato|hai figli|quando sei nato)$/.test(t)) return "A questo non so rispondere. " + ARGOMENTI;
     return null;
   }
+  function racconta(v, k, altre) {
+    var p = pezzo(frasi(v.testo), k);
+    var lette = tema && pagina(tema.v) === pagina(v) ? tema.lette : new Set();
+    lette.add(v);
+    tema = { v: v, fine: p.fine, lette: lette };
+    return { testo: p.testo, altre: altre || [], audio: null, fonte: v };
+  }
+  function continua() {
+    if (tema.fine < frasi(tema.v.testo).length) return racconta(tema.v, tema.fine);
+    var resto = base.map(function (d) { return d.v; }).filter(function (v) { return pagina(v) && pagina(v) === pagina(tema.v); });
+    var dopo = resto.slice(resto.indexOf(tema.v) + 1).concat(resto).filter(function (v) { return !tema.lette.has(v); })[0];
+    return dopo ? racconta(dopo, 0) : semplice("Su questo ti ho detto tutto quello che ho scritto. " + ARGOMENTI);
+  }
+  function daiTesti(domanda) {
+    var t = norm(domanda).replace(/\s+/g, " ").trim(), offerta = proposta;
+    proposta = null;
+    if (offerta && soloParole(t, "si certo ok va bene volentieri dimmi racconta raccontami raccontamelo perche no dai grazie pure")) return racconta(offerta, 0);
+    if (/^(scusa )?(non ho (capito|sentito)|(puoi |me lo )?ripet\w*|come hai detto|come scusa)( (per favore|grazie|bene))*$/.test(t)) return ultima || semplice(ARGOMENTI);
+    if (/^(no|no grazie|basta|basta cosi)$/.test(t)) { tema = null; return semplice("Va bene. Quando vuoi, chiedimi altro."); }
+    var breve = convenevoli(t);
+    if (breve) return semplice(breve);
+    if (soloParole(t, "si ok e bello bella bene interessante certo dai ma davvero poi ancora altro continua avanti vai prosegui racconta raccontami raccontamelo dimmi parlami di piu qualcos qualcosa cos che cosa c tutto pure perche come mai")) return tema ? continua() : semplice(ARGOMENTI);
+
+    var q = toks(domanda);
+    // "e quando?", "dove?", "di cosa parla?": nessuna parola nuova, si resta sull'argomento di prima
+    if (!q.length && tema && !/chi sei|come ti chiami|presentati/.test(t)) {
+      var capo = base.filter(function (d) { return d.v.breve && pagina(d.v) === pagina(tema.v); })[0];
+      return racconta(capo && /\b(quando|dove|anno|data)\b/.test(t) ? capo.v : tema.v, 0);
+    }
+    var segue = tema && (q.length <= 2 || /^(e|ma|anche|li|quello|quella|lui|lei|loro) /.test(t));
+    var trovati = cerca(domanda, 6, 0, segue ? tema.v : null);
+    if (trovati.length) {
+      var b = trovati[0].v, fr = frasi(b.testo);
+      var dallInizio = b.base || b.testo.length < 420 || (b.breve && /\b(quando|dove|anno|data)\b/.test(t));
+      var ris = racconta(b, dallInizio ? 0 : inizioMigliore(fr, domanda), altrePagine(trovati));
+      if (b.audio) ris.audio = b.audio.indexOf("/") < 0 ? C.cartellaVoce + b.audio : b.audio;
+      return ris;
+    }
+    // niente di preciso: si offre l'argomento più vicino, se il titolo ne parla
+    var vicini = cerca(domanda, 12, 0.3).filter(function (x) { return x.titolo; });
+    if (vicini.length) {
+      proposta = vicini[0].v;
+      return semplice("Proprio questo sul mio sito non l'ho trovato. Ho però scritto qualcosa su «" + proposta.titolo.split(": ").pop() + "». Vuoi che te lo racconti?");
+    }
+    return semplice("Questo sul mio sito non l'ho trovato, e preferisco non inventare. " + ARGOMENTI);
+  }
+
   // Risposta di Claude, tramite lo script Google: riceve i brani più vicini e decide se usarli
   async function chiediAClaude(domanda) {
     var viste = new Set(), brani = [], prima = storia.filter(function (b) { return b.chi === "io"; }).pop();
@@ -173,14 +244,7 @@
     if (C.rispostaUrl) {
       try { return await chiediAClaude(domanda); } catch (e) { console.warn("Claude non risponde, uso i testi del sito:", e.message); }
     }
-    var breve = convenevoli(domanda);
-    if (breve) return { testo: breve, audio: null, fonte: null };
-    var trovati = cerca(domanda, 6);
-    if (!trovati.length) {
-      return { testo: "Questo sul mio sito non l'ho trovato, e preferisco non inventare. Se vuoi, scrivimi a " + C.emailContatto + " e ne parliamo.", audio: null, fonte: null };
-    }
-    var b = trovati[0].v;
-    return { testo: estratto(b.testo, domanda, b.base || b.testo.length < 420 || (b.breve && /\b(quando|dove|anno|data)\b/i.test(domanda))), altre: altrePagine(trovati), audio: b.audio ? (b.audio.indexOf("/") < 0 ? C.cartellaVoce + b.audio : b.audio) : null, fonte: b };
+    return ultima = daiTesti(domanda);
   }
   function altrePagine(trovati) {
     var viste = {}, out = [];
@@ -292,7 +356,7 @@
   }
 
   async function inizia(p) {
-    if (persona && persona.nome !== p.nome) { $("chat").innerHTML = ""; storia = []; }   // persona nuova, conversazione nuova
+    if (persona && persona.nome !== p.nome) { $("chat").innerHTML = ""; dimentica(); }   // persona nuova, conversazione nuova
     persona = p;
     stato.textContent = "Ciao " + p.nome + "!";
     $("dialogo").classList.remove("nascosto");
