@@ -283,6 +283,17 @@
     await new Promise(function (ok) { video.onloadedmetadata = ok; });
     await video.play();
   }
+  // Con ?avvio=1 (apertura all'accensione del PC) parte da sola e spegne la fotocamera dopo il riconoscimento
+  var DA_SOLA = /[?&]avvio=1\b/.test(location.search);
+  async function cameraPronta() {
+    var traccia = video.srcObject && video.srcObject.getVideoTracks()[0];
+    if (!traccia || traccia.readyState === "ended") await avviaCamera();   // il telefono può spegnerla quando si cambia app
+    else if (video.paused) await video.play();
+  }
+  function spegniCamera() {
+    if (video.srcObject) video.srcObject.getTracks().forEach(function (t) { t.stop(); });
+    video.srcObject = null;
+  }
   async function caricaModelli() {
     stato.textContent = "Carico il riconoscimento del volto…";
     await Promise.all([
@@ -311,7 +322,7 @@
   async function riconosci() {
     stato.textContent = "Guardo chi c'è…";
     var inizio = Date.now(), ultimo = null, conferme = 0;
-    while (persone.length && Date.now() - inizio < C.attesaRiconoscimento * 1000) {
+    while (persone.length && Date.now() - inizio < (DA_SOLA ? 30 : C.attesaRiconoscimento) * 1000) {
       if (persone.length) {
         var d = await descrittore();
         var p = d && chiEQuesto(d);
@@ -345,13 +356,12 @@
     $("chiSei").classList.add("nascosto");
     var p = null;
     try {
-      var traccia = video.srcObject && video.srcObject.getVideoTracks()[0];
-      if (!traccia || traccia.readyState === "ended") await avviaCamera();   // il telefono può spegnerla quando si cambia app
-      else if (video.paused) await video.play();
+      await cameraPronta();
       p = await riconosci();
       if (!p) stato.textContent = persone.length ? "Non ti ho riconosciuto." : "Non conosco ancora nessuno: aggiungi una persona qui sotto.";
     } catch (e) { stato.textContent = "Fotocamera non disponibile: scegli chi sei."; }
     b.disabled = false;
+    if (DA_SOLA) spegniCamera();
     if (p) inizia(p); else mostraScelte();
   }
 
@@ -378,6 +388,7 @@
   async function registra() {
     var nome = $("nuovoNome").value.trim();
     if (!nome) { stato.textContent = "Scrivi prima il nome."; return; }
+    try { await cameraPronta(); } catch (e) { stato.textContent = "Fotocamera non disponibile."; return; }
     stato.textContent = "Guarda la fotocamera, non muoverti…";
     var volti = [], tent = 0;
     while (volti.length < 5 && tent < 40) {
@@ -555,7 +566,7 @@
     cercaPersona();
   };
   $("btnRiconosci").onclick = cercaPersona;
-  $("btnRegistra").onclick = registra;
+  $("btnRegistra").onclick = async function () { await registra(); if (DA_SOLA) spegniCamera(); };
   $("btnMic").onclick = ascolta;
   $("form").onsubmit = function (e) {
     e.preventDefault();
@@ -563,4 +574,5 @@
     var t = $("domanda").value; $("domanda").value = "";
     conversa(t);
   };
+  if (DA_SOLA) $("btnInizia").click();
 })();
