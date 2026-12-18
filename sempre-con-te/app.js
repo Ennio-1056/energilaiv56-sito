@@ -283,7 +283,8 @@
     await new Promise(function (ok) { video.onloadedmetadata = ok; });
     await video.play();
   }
-  // Con ?avvio=1 (apertura all'accensione del PC) parte da sola e spegne la fotocamera dopo il riconoscimento
+  // Con ?avvio=1 (apertura all'accensione del PC) parte da sola.
+  // La fotocamera resta accesa solo mentre riconosce o registra un volto.
   var DA_SOLA = /[?&]avvio=1\b/.test(location.search);
   async function cameraPronta() {
     var traccia = video.srcObject && video.srcObject.getVideoTracks()[0];
@@ -364,7 +365,7 @@
       if (!p) stato.textContent = persone.length ? "Non ti ho riconosciuto." : "Non conosco ancora nessuno: aggiungi una persona qui sotto.";
     } catch (e) { stato.textContent = "Fotocamera non disponibile: scegli chi sei."; }
     b.disabled = false;
-    if (DA_SOLA) spegniCamera();
+    spegniCamera();
     if (p) inizia(p); else mostraScelte();
   }
 
@@ -573,7 +574,7 @@
     var primi = !persone.length;
     await registra();
     if (primi && persone.length) cercaPersona();      // appena registrato il primo volto, lo saluta subito
-    else if (DA_SOLA) spegniCamera();
+    else spegniCamera();
   };
   $("btnMic").onclick = ascolta;
   $("form").onsubmit = function (e) {
