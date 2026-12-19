@@ -569,7 +569,7 @@
     persone.push({ nome: gia ? gia.nome : nome, saluto: saluto || (gia && gia.saluto) || "", volti: vecchi.concat(nuovi).slice(-MASSIMO_VOLTI) });
     salvaPersone(persone); disegnaElenco(); caricaPrivati();
     $("nuovoNome").value = ""; $("nuovoSaluto").value = "";
-    $("esitoFoto").textContent = "Fatto: " + nome + ", foto usate: " + nuovi.length + "." +
+    $("esitoFoto").textContent = "Fatto: " + (gia ? gia.nome : nome) + ", foto aggiunte adesso: " + nuovi.length + ", in tutto: " + Math.min(vecchi.length + nuovi.length, MASSIMO_VOLTI) + "." +
       (vecchi.length + nuovi.length < 3 ? " Per riconoscere meglio, aggiungine altre con lo stesso nome." : "") + note;
   }
   $("btnFoto").onclick = function () {
