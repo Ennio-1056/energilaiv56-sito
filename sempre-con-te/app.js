@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var C = window.SCT;
+  var C = window.SCT, F = window.SCT_FRASI;
   var MODELLI = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
   var $ = function (id) { return document.getElementById(id); };
 
@@ -18,8 +18,9 @@
   function salutoDi(p) { return p.saluto || C.salutoGenerico.replace("{nome}", p.nome); }
 
   // ---------- Voce ----------
-  var audioCorrente = null;
+  var audioCorrente = null, turno = 0;
   function ferma() {
+    turno++;                             // chi stava parlando sa di essere stato interrotto
     if (audioCorrente) { audioCorrente.pause(); audioCorrente = null; }
     if (window.speechSynthesis) speechSynthesis.cancel();
   }
@@ -62,6 +63,79 @@
     }
     // 3) voce italiana del dispositivo
     await parlaSintetica(testo);
+  }
+
+  // ---------- Frasi e saluti privati (Foglio Google di Ennio, tramite script) ----------
+  // Il codice segreto si scrive una volta per dispositivo. Frasi e audio restano solo in memoria.
+  function codice() { try { return localStorage.getItem("sct_codice") || ""; } catch (e) { return ""; } }
+  async function privato(dati, cod) {
+    var stop = new AbortController(), t = setTimeout(function () { stop.abort(); }, 30000);
+    try {
+      // senza intestazione JSON: gli script Google non accettano la richiesta preliminare del browser
+      var r = await fetch(C.privatoUrl, { method: "POST", signal: stop.signal, body: JSON.stringify(Object.assign({ codice: cod || codice() }, dati)) });
+      var j = await r.json();
+      if (j.errore) throw new Error(j.errore);
+      return j;
+    } finally { clearTimeout(t); }
+  }
+  var privati = { persone: {}, risposte: [] }, inArrivo = null;
+  function caricaPrivati() {
+    if (!C.privatoUrl || !codice()) return;
+    var chiesta = inArrivo = privato({ azione: "leggi", nomi: persone.map(function (p) { return p.nome; }) })
+      .then(function (j) { if (inArrivo === chiesta) privati = j; })
+      .catch(function (e) {
+        console.warn("Frasi private non disponibili:", e.message);
+        if (e.message === "codice") esitoCodice("Il codice non è più valido: scrivi quello nuovo.");
+      });
+  }
+  function audioPrivato(p) {
+    try {
+      var b = atob(p.audio), a = new Uint8Array(b.length);
+      for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+      return URL.createObjectURL(new Blob([a], { type: "audio/mpeg" }));
+    } catch (e) { return null; }
+  }
+  // Le frasi di una persona si alternano nell'ordine del foglio, anche da un giorno all'altro
+  function prossimaFrase(nome, frasi) {
+    if (!frasi.length) return "";
+    var chiave = "sct_frase_" + slug(nome), n = 0;
+    try { n = (Number(localStorage.getItem(chiave)) || 0) % frasi.length; localStorage.setItem(chiave, n + 1); } catch (e) {}
+    return frasi[n].replace("{nome}", nome);
+  }
+  function chiaveDomanda(s) {
+    return norm(s).split(/\s+/).filter(function (w) { return w && !/^(ciao|scusa|ma|e|tu|ennio|per|favore|allora|senti)$/.test(w); }).join(" ");
+  }
+  function rispostaPrivata(domanda) {
+    var k = chiaveDomanda(domanda), io = persona ? slug(persona.nome) : "";
+    if (!k) return null;
+    var adatte = privati.risposte.filter(function (x) {
+      return (!x.per.length || x.per.indexOf(io) >= 0) && x.domanda.split(/[\/\n]/).some(function (d) { return chiaveDomanda(d) === k; });
+    });
+    var sue = adatte.filter(function (x) { return x.per.length; });     // quelle scritte proprio per questa persona vincono
+    if (sue.length) adatte = sue;
+    return adatte.length ? varia("foglio " + io + " " + k, adatte.map(function (x) { return x.risposta; })) : null;
+  }
+  function esitoCodice(t) { $("esitoCodice").textContent = t; }
+  function mostraCollegamento() {
+    $("campoCodice").classList.toggle("nascosto", !!codice());
+    $("btnScollega").classList.toggle("nascosto", !codice());
+  }
+  async function collega() {
+    var c = $("codice").value.trim();
+    if (!c) { esitoCodice("Scrivi il codice."); return; }
+    $("btnCollega").disabled = true; esitoCodice("Controllo il codice…");
+    try {
+      await privato({ azione: "leggi", nomi: [] }, c);
+      localStorage.setItem("sct_codice", c);
+      $("codice").value = ""; mostraCollegamento(); caricaPrivati();
+      esitoCodice("Dispositivo collegato.");
+    } catch (e) { esitoCodice(e.message === "codice" ? "Il codice non è giusto: controllalo e riprova." : "Non riesco a collegarmi: controlla internet e riprova."); }
+    $("btnCollega").disabled = false;
+  }
+  function scollega() {
+    try { localStorage.removeItem("sct_codice"); } catch (e) {}
+    inArrivo = null; privati = { persone: {}, risposte: [] };
+    mostraCollegamento(); esitoCodice("Dispositivo scollegato.");
   }
 
   // ---------- Chat ----------
@@ -151,25 +225,45 @@
   // ---------- Filo del discorso (risposte con i soli testi del sito) ----------
   // tema: di cosa si sta parlando e fin dove si è letto; proposta: l'argomento appena offerto; ultima: per ripetere
   var tema = null, proposta = null, ultima = null;
-  var ARGOMENTI = "Posso raccontarti dei concerti che ho visto, della Brianza e di Vedano al Lambro, dei giochi di quando eravamo ragazzi, del mio libro o delle mie letture. Cosa scegli?";
+  var ARGOMENTI = F.argomenti;
   function dimentica() { tema = proposta = ultima = null; storia = []; }
   function semplice(t) { return { testo: t, audio: null, fonte: null }; }
   // vero se la frase è fatta solo di queste parole
   function soloParole(t, elenco) { var e = elenco.split(" "); return !!t && t.split(" ").every(function (w) { return e.indexOf(w) >= 0; }); }
 
+  // Una frase a caso dal gruppo, mai la stessa due volte di seguito
+  var dette = {};
+  function varia(gruppo, elenco) {
+    var e = elenco || F[gruppo], i = Math.floor(Math.random() * e.length);
+    if (e.length > 1 && i === dette[gruppo]) i = (i + 1) % e.length;
+    dette[gruppo] = i;
+    return e[i].replace("{argomenti}", F.argomenti).replace("{nome}", persona ? persona.nome : "");
+  }
   // Saluti, convenevoli e domande che non riguardano il sito
   function convenevoli(t) {
-    if (/^((ciao|salve|buongiorno|buon giorno|buonasera|buona sera|ehi) )?(e tu )?(come (stai|va|ti senti|te la passi)|tutto bene)( (oggi|tu|bene|stamattina|stasera))*$/.test(t)) return "Bene, grazie! Spero anche tu. Di cosa ti piacerebbe parlare?";
-    if (/^(ciao|salve|buongiorno|buon giorno|buonasera|buona sera|ehi)( (ennio|a te))?$/.test(t)) return "Ciao! Cosa ti piacerebbe sapere?";
+    if (/^((ciao|salve|buongiorno|buon giorno|buonasera|buona sera|ehi) )?(e tu )?(come (stai|va|ti senti|te la passi)|tutto bene)( (oggi|tu|bene|stamattina|stasera))*$/.test(t)) return varia("comeStai");
+    if (/^(ciao|salve|buongiorno|buon giorno|buonasera|buona sera|ehi)( (ennio|a te))?$/.test(t)) return varia("ciao");
     if (/\b(male|malissimo|solo|sola|triste|giu|stanco|stanca)\b/.test(t) && soloParole(t, "sto mi sento sono un po molto tanto oggi male malissimo solo sola triste giu stanco stanca e") ||
-        /^non (sto|mi sento) (tanto |molto )?bene( oggi)?$/.test(t)) return "Mi dispiace. Se ti va, chiama una persona cara e parlane insieme; se stai male, senti il medico o chiama il 112. Intanto, se vuoi, ti racconto qualcosa.";
-    if (/\b(bene|benissimo)\b/.test(t) && soloParole(t, "anche anch io si sto va mi sento tutto molto abbastanza bene benissimo grazie dai e oggi")) return "Mi fa piacere! " + ARGOMENTI;
-    if (/^(ok )?(grazie|ti ringrazio)( (mille|tante|a te|di tutto))*$/.test(t)) return "Prego, è un piacere!";
-    if (/^(ciao ciao|arrivederci|a presto|a domani|buonanotte|buona notte|addio)$/.test(t)) return "A presto!";
-    if (/\b(cosa|che) (altro )?(puoi|sai|possiamo) (fare|parlare|raccontar|dir)|\bcosa posso chieder|\bdi cosa parliamo|^(non (lo )?so|non saprei|scegli tu|fai tu|boh)\b/.test(t)) return ARGOMENTI;
+        /^non (sto|mi sento) (tanto |molto )?bene( oggi)?$/.test(t)) return varia("stoMale");
+    if (/\b(bene|benissimo)\b/.test(t) && soloParole(t, "anche anch io si sto va mi sento tutto molto abbastanza bene benissimo grazie dai e oggi")) return varia("stoBene");
+    if (/^(ok )?(grazie|ti ringrazio)( (mille|tante|a te|di tutto))*$/.test(t)) return varia("grazie");
+    if (/^(ciao ciao|arrivederci|a presto|a domani|buonanotte|buona notte|addio)$/.test(t)) return varia("arrivederci");
+    if (/^(ma |scusa )?(tu )?(sei|parlo con|sto parlando con) (davvero |proprio )?(ennio|un robot|una macchina|un computer|un programma|una persona( vera)?|vero|reale|umano|finto|un intelligenza artificiale)( davvero)?$/.test(t)) return varia("seiVero");
+    if (/^(e |ma )?(tu )?(cosa|che|che cosa) (fai|stai facendo|combini|fai di bello|stai facendo di bello)( (oggi|adesso|ora|stasera))?$/.test(t)) return varia("cosaFai");
+    if (/^((sai |ti ricordi )?(chi sono( io)?|come mi chiamo|il mio nome|qual e il mio nome)|mi (riconosci|conosci)|ti ricordi di me)$/.test(t)) return varia(persona && persona.nome !== "amico" ? "chiSonoIo" : "nonTiConosco");
+    if (/^(sai )?(che tempo (fa|fara|c e)|com e il tempo|piove|piovera|fa (caldo|freddo)|c e il sole|(quali sono |dimmi )?le previsioni)( (oggi|domani|fuori|adesso|li|li da te|del tempo))*$/.test(t)) return varia("tempo");
+    if (/\b(barzellett\w*|freddur\w*)\b/.test(t) || /^(fammi|mi fai) ridere$/.test(t)) return varia("barzelletta");
+    if (/^(anche io |anch io )?(ti voglio( tanto)? bene|ti adoro|ti amo|mi manchi|mi sei mancato|mi vuoi bene)( (tanto|molto))?$/.test(t)) return varia("affetto");
+    if (/^(sei |che )?(stat[oa] |molto |proprio |davvero )?(brav[oa]|bravissim[oa]|simpatic[oa]|gentile|forte|un genio|in gamba|complimenti)$/.test(t)) return varia("complimenti");
+    if (/^(ma )?(sei |che )?(uno |un |proprio )?(stupid[oa]|scem[oa]|noios[oa]|antipatic[oa]|inutile|non capisci( niente| nulla)?)$/.test(t)) return varia("scortese");
+    if (/^((cosa|che cosa) hai mangiato|hai (fame|sete|mangiato)|ti piace mangiare|cosa mangi)( (oggi|ieri|a pranzo|a cena))?$/.test(t)) return varia("mangiare");
+    if (/^((tanti )?auguri( di)? )?buon natale( (a te|anche a te|ennio))?$/.test(t)) return varia("natale");
+    if (/^((tanti )?auguri( di)? )?(buon anno|buon capodanno|felice anno nuovo)( (a te|anche a te|ennio))?$/.test(t)) return varia("capodanno");
+    if (/^(tanti |tantissimi )?auguri|^(buona pasqua|buone feste|buon ferragosto|buona domenica)( (a te|anche a te|ennio))?$/.test(t)) return varia("auguri");
+    if (/\b(cosa|che) (altro )?(puoi|sai|possiamo) (fare|parlare|raccontar|dir)|\bcosa posso chieder|\bdi cosa parliamo|^(non (lo )?so|non saprei|scegli tu|fai tu|boh)\b/.test(t)) return F.argomenti;
     if (/^(mi dici |sai )?che (ore sono|ora e)( adesso| ora)?$/.test(t)) return "Sono le " + new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) + ".";
     if (/^(mi dici |sai )?che giorno e( oggi)?$/.test(t)) return "Oggi è " + new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + ".";
-    if (/^(quanti anni hai|dove (abiti|vivi)|sei sposato|hai figli|quando sei nato)$/.test(t)) return "A questo non so rispondere. " + ARGOMENTI;
+    if (/^(quanti anni hai|dove (abiti|vivi)|sei sposato|hai figli|quando sei nato)$/.test(t)) return varia("nonCapito");
     return null;
   }
   function racconta(v, k, altre) {
@@ -241,9 +335,16 @@
     } finally { clearTimeout(t); }
   }
   async function rispondi(domanda) {
+    var t = norm(domanda).replace(/\s+/g, " ").trim(), dopoFrase = fraseAppenaDetta;
+    fraseAppenaDetta = false;
+    var mia = rispostaPrivata(domanda);
+    if (mia) { proposta = null; return ultima = semplice(mia); }
     if (C.rispostaUrl) {
       try { return await chiediAClaude(domanda); } catch (e) { console.warn("Claude non risponde, uso i testi del sito:", e.message); }
     }
+    // "Abbiamo vinto!" detto dopo una frase personale è un racconto, non una ricerca nel sito
+    if (dopoFrase && t.split(" ").length > 1 && domanda.indexOf("?") < 0 && !convenevoli(t) &&
+        !/\b(chi|cosa|che|come|quando|dove|quale|quali|quanto|quanti|perche|parlami|parliamo|raccontami|dimmi|spiegami|ripeti|capito)\b/.test(t)) return ultima = semplice(varia("raccontoAscoltato"));
     return ultima = daiTesti(domanda);
   }
   function altrePagine(trovati) {
@@ -255,7 +356,7 @@
     });
     return out;
   }
-  var storia = [], pensando = false;   // ultime battute, per capire domande come "e quando è successo?"
+  var fraseAppenaDetta = false, storia = [], pensando = false;   // ultime battute, per capire domande come "e quando è successo?"
   async function conversa(domanda) {
     domanda = domanda.trim().slice(0, 500);
     if (!domanda || pensando) return;
@@ -375,9 +476,24 @@
     stato.textContent = "Ciao " + p.nome + "!";
     $("dialogo").classList.remove("nascosto");
     if (opzioni) $("gestione").classList.remove("nascosto");   // senza fotocamera non si possono registrare volti
-    var frase = salutoDi(p);
+    fraseAppenaDetta = false;
+    ferma();
+    var mio = turno;
+    if (inArrivo) await Promise.race([inArrivo, attendi(5000)]);     // di solito sono già arrivate durante il riconoscimento
+    if (mio !== turno || persona !== p) return;
+    var dati = privati.persone[slug(p.nome)] || { frasi: [] }, saluto = salutoDi(p);
+    var voce = dati.audio && audioPrivato(dati);
+    aggiungi("lui", saluto);
+    var detto = parla(saluto, voce);
+    mio = turno;
+    await detto;
+    if (voce) URL.revokeObjectURL(voce);
+    var frase = mio === turno && prossimaFrase(p.nome, dati.frasi);    // se è già partita una domanda, la frase aspetta la prossima volta
+    if (!frase) return;
     aggiungi("lui", frase);
-    await parla(frase, C.cartellaVoce + "saluto-" + slug(p.nome) + ".mp3");
+    fraseAppenaDetta = true;
+    ultima = semplice(frase);
+    await parla(frase);
   }
 
   // ---------- Registrazione nuove persone ----------
@@ -404,7 +520,7 @@
     if (volti.length < 3) { stato.textContent = "Non ti vedo bene: avvicinati e riprova con più luce."; return; }
     persone = persone.filter(function (p) { return p.nome.toLowerCase() !== nome.toLowerCase(); });
     persone.push({ nome: nome, saluto: $("nuovoSaluto").value.trim(), volti: volti });
-    salvaPersone(persone); disegnaElenco();
+    salvaPersone(persone); disegnaElenco(); caricaPrivati();
     $("nuovoNome").value = ""; $("nuovoSaluto").value = "";
     stato.textContent = "Registrato: " + nome + ".";
   }
@@ -451,7 +567,7 @@
     if (!nuovi.length) { $("esitoFoto").textContent = "Nessuna foto adatta per " + nome + ": nessun volto aggiunto." + note; return; }
     persone = persone.filter(function (p) { return p !== gia; });
     persone.push({ nome: gia ? gia.nome : nome, saluto: saluto || (gia && gia.saluto) || "", volti: vecchi.concat(nuovi).slice(-MASSIMO_VOLTI) });
-    salvaPersone(persone); disegnaElenco();
+    salvaPersone(persone); disegnaElenco(); caricaPrivati();
     $("nuovoNome").value = ""; $("nuovoSaluto").value = "";
     $("esitoFoto").textContent = "Fatto: " + nome + ", foto usate: " + nuovi.length + "." +
       (vecchi.length + nuovi.length < 3 ? " Per riconoscere meglio, aggiungine altre con lo stesso nome." : "") + note;
@@ -484,14 +600,34 @@
   }
 
   // ---------- Registrazione dei saluti (solo nell'anteprima sul PC, con anteprima.py) ----------
-  var registratore = null, registrazione = null;
+  var registratore = null, registrazione = null, registrati = [];
   function esito(t) { $("esitoSaluto").textContent = t; }
   async function elencoSaluti() {
     var r = await fetch("/api/saluti");
     if (!r.ok) return false;
-    var s = (await r.json()).saluti;
+    var s = registrati = (await r.json()).saluti;
+    $("btnMandaTutti").classList.toggle("nascosto", !(s.length && C.privatoUrl));
     $("elencoSaluti").textContent = s.length ? "Saluti già registrati: " + s.join(", ") + "." : "";
     return true;
+  }
+  async function mandaSaluto(nome) {
+    var r = await fetch("/Voce/saluto-" + nome + ".mp3");
+    if (!r.ok) throw new Error("registrazione non trovata");
+    var a = new Uint8Array(await r.arrayBuffer()), s = "";
+    for (var i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192));
+    await privato({ azione: "salva", nome: nome, audio: btoa(s) });
+  }
+  async function mandaTutti() {
+    if (!codice()) { esito("Prima collega questo dispositivo con il codice segreto."); return; }
+    $("btnMandaTutti").disabled = true;
+    var falliti = [];
+    for (var i = 0; i < registrati.length; i++) {
+      esito("Mando nel foglio: " + registrati[i] + " (" + (i + 1) + " di " + registrati.length + ")…");
+      try { await mandaSaluto(registrati[i]); } catch (e) { falliti.push(registrati[i]); }
+    }
+    esito(falliti.length ? "Non sono arrivati nel foglio: " + falliti.join(", ") + ". Riprova." : "Fatto: saluti nel foglio: " + registrati.length + ".");
+    caricaPrivati();
+    $("btnMandaTutti").disabled = false;
   }
   async function registraSaluto() {
     if (registratore) { registratore.stop(); return; }
@@ -534,7 +670,11 @@
       $("provaSaluto").pause();
       $("provaSaluto").classList.add("nascosto"); $("btnSalvaSaluto").classList.add("nascosto");
       $("btnSaluto").textContent = "Registra il saluto"; $("nomeSaluto").value = "";
-      esito("Salvato nella cartella Voce: " + j.file);
+      if (C.privatoUrl && codice()) {
+        esito("Salvato sul PC. Lo mando nel foglio…");
+        try { await mandaSaluto(nome); caricaPrivati(); esito("Salvato, e già disponibile su tutti i dispositivi collegati."); }
+        catch (e) { esito("Salvato sul PC, ma non è arrivato nel foglio. Riprova con «Manda tutti nel foglio»."); }
+      } else esito("Salvato nella cartella Voce: " + j.file);
       elencoSaluti().catch(function () {});
     } catch (e) {
       esito(e instanceof TypeError ? "L'anteprima non risponde: riapri \"Anteprima sito\" e premi di nuovo Salva." : e.message);
@@ -545,13 +685,20 @@
     elencoSaluti().then(function (ok) { if (ok) $("saluti").classList.remove("nascosto"); }).catch(function () {});
     $("btnSaluto").onclick = registraSaluto;
     $("btnSalvaSaluto").onclick = salvaSaluto;
+    $("btnMandaTutti").onclick = mandaTutti;
   }
 
   // ---------- Avvio ----------
+  if (C.privatoUrl) {
+    $("collegamento").classList.remove("nascosto");
+    $("btnCollega").onclick = collega; $("btnScollega").onclick = scollega;
+    mostraCollegamento();
+  }
   if (C.rispostaUrl) $("notaClaude").classList.remove("nascosto");
   $("btnInizia").onclick = async function () {
     $("avvio").classList.add("nascosto");
     $("scena").classList.remove("nascosto");
+    caricaPrivati();
     // sblocca l'audio con un gesto dell'utente
     if (window.speechSynthesis) { speechSynthesis.getVoices(); }
     try {

@@ -3,8 +3,7 @@ window.SCT = {
   // Saluto usato se per una persona non ne hai scritto uno suo. {nome} viene sostituito.
   salutoGenerico: "Ciao {nome}, come stai?",
 
-  // Cartella con le TUE registrazioni. Se esiste il file, viene riprodotto al posto della voce sintetica.
-  // Saluto personale:  voce/saluto-<nome in minuscolo>.mp3   (es. voce/saluto-gary.mp3)
+  // Cartella con le registrazioni pubbliche. I saluti personali NON vanno qui: stanno nel foglio privato.
   // Risposta registrata: campo "audio" di una voce in knowledge.json
   cartellaVoce: "voce/",
 
@@ -16,6 +15,10 @@ window.SCT = {
   // Claude riceve la domanda e i brani del sito più vicini, e li usa solo se servono.
   // Con null, o se lo script non risponde, l'app usa solo i testi del sito.
   rispostaUrl: null,
+
+  // Frasi e saluti privati: indirizzo (.../exec) dello script Google SempreConTe-Privato.
+  // Risponde solo a chi ha scritto il codice segreto. Il codice NON va scritto qui: questo file è pubblico.
+  privatoUrl: "https://script.google.com/macros/s/AKfycbwPImCMZPaL4uYQIysAIna2wMWRKFYBJ8v7-z8G4x3_V4m62nxaMyojuv9qXaLZF_u8Mw/exec",
 
   // Quanto deve somigliare un volto a quello registrato (più basso = più severo).
   sogliaVolto: 0.5,

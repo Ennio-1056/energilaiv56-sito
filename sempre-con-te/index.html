@@ -77,6 +77,14 @@
     <p class="nota" id="esitoFoto" aria-live="polite" style="white-space:pre-line"></p>
     <div class="persone" id="elenco"></div>
   </details>
+  <!-- Visibile solo se in config.js c'è privatoUrl -->
+  <details id="collegamento" class="nascosto">
+    <summary>Frasi personali: collega questo dispositivo</summary>
+    <p class="nota">Con il codice segreto di Ennio, l'app può usare le frasi e i saluti scritti per ciascuno nel suo Foglio Google privato. Basta scriverlo una volta. I nomi delle persone registrate qui vengono inviati a quel foglio; volti e immagini no.</p>
+    <div class="riga" id="campoCodice"><input id="codice" type="password" placeholder="Codice segreto" autocomplete="off" aria-label="Codice segreto"><button type="button" id="btnCollega" class="sec">Collega</button></div>
+    <button type="button" id="btnScollega" class="sec nascosto">Scollega</button>
+    <p class="nota" id="esitoCodice" aria-live="polite"></p>
+  </details>
   <!-- Visibile solo nell'anteprima sul PC (anteprima.py): salva nella cartella Voce -->
   <details id="saluti" class="nascosto">
     <summary>Registra il saluto</summary>
@@ -85,6 +93,7 @@
     <div class="riga" style="margin-top:8px">
       <button type="button" id="btnSaluto" class="sec">Registra il saluto</button>
       <button type="button" id="btnSalvaSaluto" class="nascosto">Salva</button>
+      <button type="button" id="btnMandaTutti" class="sec nascosto">Manda tutti nel foglio</button>
     </div>
     <audio id="provaSaluto" controls class="nascosto" style="width:100%;margin-top:8px"></audio>
     <p class="nota" id="esitoSaluto" aria-live="polite"></p>
@@ -93,7 +102,8 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js" integrity="sha384-M5nePoB6/w/a9JhtegEibSLGiJy/+QMZZMfvcxjWVCQW/HPwrQ7i21V/Px/8AyVA" crossorigin="anonymous"></script>
-<script src="config.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=2"></script>
+<script src="frasi-pronte.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
