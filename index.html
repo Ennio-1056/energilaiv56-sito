@@ -36,7 +36,20 @@
   </div>
   <!-- Natale: al posto del ritratto c'è il video. Per tornare alla foto, rimetti questa riga:
   <img class="hero-ritratto" src="immagini/ennio.jpg" alt="Ritratto illustrato di Ennio Ferrario" width="240" height="300"> -->
-  <video class="hero-ritratto" style="aspect-ratio:9/16;cursor:pointer;background:#000" src="immagini/buon-natale.mp4" poster="immagini/buon-natale.jpg" width="240" height="427" autoplay muted playsinline title="Tocca per rivederlo con l'audio" aria-label="Ennio vestito da Babbo Natale fa gli auguri" onclick="if(this.paused||this.ended){this.currentTime=0;this.muted=false;this.play()}else{this.muted=!this.muted}"></video>
+  <div id="auguri" style="display:flex;align-items:center;gap:.8rem;line-height:0">
+  <video class="hero-ritratto" style="aspect-ratio:9/16;cursor:pointer;background:#000" src="immagini/buon-natale.mp4" poster="immagini/buon-natale.jpg" width="240" height="427" playsinline preload="none" title="Clicca per sentire gli auguri" aria-label="Ennio vestito da Babbo Natale fa gli auguri"></video>
+  <button type="button" id="auguri-play" aria-label="Guarda e ascolta gli auguri" style="flex:0 0 auto;width:46px;height:46px;border:0;border-radius:50%;background:var(--accent);color:#fff;font-size:18px;line-height:1;padding:0 0 0 4px;cursor:pointer;box-shadow:0 3px 10px rgba(38,48,43,.2)">▶</button>
+  </div>
+  <script>
+  (function(){
+    var v=document.querySelector('#auguri video'), b=document.getElementById('auguri-play');
+    function parti(){ if(v.ended) v.currentTime=0; v.play(); }
+    b.addEventListener('click',function(){ if(v.paused) parti(); else v.pause(); });
+    v.addEventListener('click',function(){ if(v.paused) parti(); else v.pause(); });
+    v.addEventListener('play',function(){ b.textContent='❚❚'; });
+    v.addEventListener('pause',function(){ b.textContent='▶'; });
+  })();
+  </script>
 </div>
 
 <main>
