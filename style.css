@@ -12,7 +12,7 @@ header{position:sticky;top:0;background:rgba(250,247,242,.95);backdrop-filter:bl
 .bar{max-width:960px;margin:0 auto;padding:.7rem 1.2rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem}
 .brand{display:flex;align-items:center;gap:.6rem;font-weight:700;font-size:1.15rem;color:var(--accent-dark);text-decoration:none;letter-spacing:.3px}
 .brand img{height:44px;width:auto;display:block}
-nav a{margin-left:1rem;text-decoration:none;color:var(--ink);font-size:.95rem;padding-bottom:2px}
+nav a{margin-left:1rem;text-decoration:none;color:var(--ink);font-size:.95rem;padding-bottom:2px;white-space:nowrap}
 nav a:hover{color:var(--accent)}
 nav a[aria-current="page"]{color:var(--accent);border-bottom:2px solid var(--accent)}
 .hero{max-width:960px;margin:0 auto;padding:4rem 1.2rem 2.5rem}
@@ -43,7 +43,7 @@ a.tile h3{color:var(--accent-dark)}
 .su{margin:1.5rem 0 0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:.9rem}
 .note{color:var(--muted);font-size:.95rem}
 footer{border-top:1px solid var(--line);padding:2rem 1.2rem;text-align:center;color:var(--muted);font-size:.9rem}
-@media (max-width:560px){nav a{margin:0 .8rem 0 0}.bar{flex-direction:column;align-items:flex-start}section{padding:1.3rem}}
+@media (max-width:560px){nav{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .9rem}nav a{margin:0}.bar{flex-direction:column;align-items:flex-start}section{padding:1.3rem}}
 .voce{padding:1.6rem 0;border-top:1px solid var(--line)}
 .voce:first-of-type{border-top:0;padding-top:.4rem}
 .voce h3{margin:.2rem 0 .5rem;font-size:1.3rem;color:var(--accent-dark)}
